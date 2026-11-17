@@ -47,13 +47,12 @@ Executive Dashboard-এর **AI Assistant** toggle থেকে:
 AI service শুধুমাত্র read-only analytics snapshot ব্যবহার করে; এটি database query চালায় না এবং কোনো record পরিবর্তন করে না।
 
 ### AI configuration
-
 Server চালুর আগে environment variable সেট করুন (অথবা project root-এ `.env` ফাইলে রাখুন):
 
 ```powershell
-$env:GEMINI_API_KEY = "your-gemini-api-key"
-$env:GEMINI_MODEL = "gemini-3.8-flash"  # optional
-$env:GEMINI_TIMEOUT_MS = "60000"        # optional; provider timeout in milliseconds
+$env:GROQ_API_KEY = "your-groq-api-key"
+$env:GROQ_MODEL = "qwen/qwen3.8-27b"  # optional
+$env:GROQ_TIMEOUT_MS = "60000"        # optional; provider timeout in milliseconds
 ```
 
 API key source code, template বা git-এ রাখবেন না। Key না থাকলে AI endpoints স্পষ্ট configuration error দেবে, dashboard-এর মূল analytics চালু থাকবে।

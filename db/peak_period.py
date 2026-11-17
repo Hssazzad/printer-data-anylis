@@ -8,6 +8,13 @@ _RANKING_CACHE: Dict[str, Any] = {"data": None, "ts": 0, "limit": None}
 _LIST_CACHE: Dict[str, Any] = {"data": None, "ts": 0}
 _CAT_CACHE: Dict[str, Any] = {"data": None, "ts": 0}
 _TTL = 60
+MAX_REPORT_MONTHS = 120
+
+
+def _validate_month_span(start: date, end: date) -> None:
+    month_count = (end.year - start.year) * 12 + end.month - start.month + 1
+    if month_count > MAX_REPORT_MONTHS:
+        raise ValueError(f"Date range cannot exceed {MAX_REPORT_MONTHS} months.")
 
 
 def normalize_peak_filters(filters: Mapping[str, Any]) -> Dict[str, Optional[str]]:
@@ -18,8 +25,10 @@ def normalize_peak_filters(filters: Mapping[str, Any]) -> Dict[str, Optional[str
         date.fromisoformat(start)
     if end:
         date.fromisoformat(end)
-    if start and end and start > end:
-        raise ValueError("start_date must be on or before end_date")
+    if start and end:
+        if start > end:
+            raise ValueError("start_date must be on or before end_date")
+        _validate_month_span(date.fromisoformat(start), date.fromisoformat(end))
     return {
         "start_date": start,
         "end_date": end,
@@ -72,6 +81,7 @@ def aggregate_peak_rows(rows: List[Mapping[str, Any]], filters: Mapping[str, Any
         first = date.fromisoformat(selected["start_date"]) if selected["start_date"] else date.today()
         last = date.fromisoformat(selected["end_date"]) if selected["end_date"] else first
 
+    _validate_month_span(first, last)
     monthly_map: Dict[str, Dict[str, float]] = {
         month: {"quantity": 0.0, "sales": 0.0} for month in _month_sequence(first, last)
     }

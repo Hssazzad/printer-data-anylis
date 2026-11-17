@@ -1,11 +1,13 @@
 import json
 import os
 import unittest
+from datetime import date
 from unittest.mock import patch
 
 import database
+import db.reports as reports_module
 from db import connection as db_connection
-from db.forecasting import fill_monthly_gaps, forecast_demand, forecast_revenue
+from db.forecasting import fill_monthly_gaps, forecast_demand, forecast_product_demand, forecast_revenue
 from db.reports import can_view_reports, normalize_filters
 from db.peak_period import aggregate_peak_rows
 from db.customer_affinity_report import aggregate_affinity_rows
@@ -16,7 +18,9 @@ class UpgradeFeatureTests(unittest.TestCase):
     def test_report_permissions_and_date_validation(self):
         self.assertTrue(can_view_reports({"role": "Admin", "allowed_menus": []}))
         self.assertTrue(can_view_reports({"role": "User", "allowed_menus": ["reports"]}))
+        self.assertTrue(can_view_reports({"role": "User", "allowed_menus": "*"}))
         self.assertFalse(can_view_reports({"role": "User", "allowed_menus": []}))
+        self.assertFalse(can_view_reports({"role": "User"}))
         with self.assertRaises(ValueError):
             normalize_filters({"start_date": "2026-03-02", "end_date": "2026-03-01"})
 
@@ -34,6 +38,99 @@ class UpgradeFeatureTests(unittest.TestCase):
         self.assertEqual(result["status"], "ok")
         self.assertEqual(result["forecast"][0]["period"], "2026-04")
         self.assertIsNotNone(result["accuracy"])
+
+    def test_forecast_uses_calendar_month_offsets_when_history_has_gaps(self):
+        result = forecast_demand([
+            {"period": "2026-01", "quantity": 10},
+            {"period": "2026-03", "quantity": 30},
+            {"period": "2026-04", "quantity": 40},
+        ])
+        self.assertEqual(result["forecast"][0]["period"], "2026-05")
+        self.assertEqual(result["forecast"][0]["quantity"], 50.0)
+
+    def test_product_forecast_query_excludes_current_month(self):
+        class Cursor:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def execute(self, sql, params):
+                self.sql = sql
+                self.params = params
+
+            def fetchall(self):
+                return [
+                    {"period": "2026-01", "quantity": 10},
+                    {"period": "2026-02", "quantity": 12},
+                    {"period": "2026-03", "quantity": 14},
+                ]
+
+        class Connection:
+            def __init__(self):
+                self.cursor_obj = Cursor()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def cursor(self):
+                return self.cursor_obj
+
+        conn = Connection()
+        with patch.object(db_connection, "get_connection", return_value=conn):
+            result = forecast_product_demand("P1")
+        self.assertIn("s.SALES_DATE < %s", conn.cursor_obj.sql)
+        self.assertEqual(conn.cursor_obj.params[1], date.today().replace(day=1).isoformat())
+        self.assertEqual(result["status"], "ok")
+
+    def test_sales_report_query_counts_invoice_lines_and_sums_them(self):
+        class Cursor:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def execute(self, sql, params):
+                self.sql = sql
+
+            def fetchall(self):
+                return [{
+                    "sales_date": date(2026, 1, 1), "product_id": "P1",
+                    "product_name": "Printer", "category_name": "Category",
+                    "customer_id": "C1", "customer_name": "Acme",
+                    "invoice_lines": 3, "quantity": 2, "revenue": 100,
+                }]
+
+        class Connection:
+            def __init__(self):
+                self.cursor_obj = Cursor()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def cursor(self):
+                return self.cursor_obj
+
+        conn = Connection()
+        with patch.object(reports_module, "get_connection", return_value=conn):
+            rows = reports_module._query({"start_date": "2026-01-01", "end_date": "2026-01-31"})
+        self.assertIn("COUNT(*) AS invoice_lines", conn.cursor_obj.sql)
+        self.assertEqual(rows[0]["invoice_lines"], 3)
+
+        with patch.object(reports_module, "_query", side_effect=[
+            [{"quantity": 2, "revenue": 100, "invoice_lines": 3}],
+            [{"quantity": 1, "revenue": 50, "invoice_lines": 2}],
+        ]):
+            report = reports_module.get_sales_report({"start_date": "2026-01-01", "end_date": "2026-01-31"})
+        self.assertEqual(report["summary"]["invoice_lines"], 3)
 
     def test_fill_monthly_gaps_returns_contiguous_window_and_missing_months(self):
         filled, missing = fill_monthly_gaps([
@@ -141,6 +238,25 @@ class UpgradeFeatureTests(unittest.TestCase):
         self.assertEqual(report["monthly"][0]["sales"], 200)
         self.assertEqual(report["monthly"][1]["quantity"], 0)
         self.assertEqual(report["row_count"], 2)
+
+    def test_peak_report_rejects_unbounded_month_ranges(self):
+        with self.assertRaisesRegex(ValueError, "120 months"):
+            aggregate_peak_rows([], {"start_date": "2000-01-01", "end_date": "2026-01-01"})
+        report = aggregate_peak_rows([], {"start_date": "2016-01-01", "end_date": "2025-12-01"})
+        self.assertEqual(len(report["monthly"]), 120)
+
+    def test_affinity_monthly_repeat_purchases_are_calculated_per_month(self):
+        report = aggregate_affinity_rows([
+            {"sale_id": "S1", "sales_date": "2026-01-01", "customer_id": "C1", "product_id": "P1", "quantity": 1, "unit_price": 10},
+            {"sale_id": "S2", "sales_date": "2026-01-02", "customer_id": "C1", "product_id": "P2", "quantity": 1, "unit_price": 10},
+            {"sale_id": "S3", "sales_date": "2026-01-03", "customer_id": "C2", "product_id": "P1", "quantity": 1, "unit_price": 10},
+            {"sale_id": "S3", "sales_date": "2026-01-03", "customer_id": "C2", "product_id": "P2", "quantity": 1, "unit_price": 10},
+            {"sale_id": "S4", "sales_date": "2026-02-01", "customer_id": "C1", "product_id": "P1", "quantity": 1, "unit_price": 10},
+        ], {})
+        monthly = {item["period"]: item for item in report["monthly"]}
+        self.assertEqual(monthly["2026-01"]["repeat_purchases"], 1)
+        self.assertEqual(monthly["2026-02"]["repeat_purchases"], 0)
+        self.assertEqual(report["summary"]["repeat_customers"], 1)
 
     def test_peak_export_shape_can_be_written_without_business_data(self):
         from openpyxl import Workbook

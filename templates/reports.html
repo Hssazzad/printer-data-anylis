@@ -24,9 +24,56 @@
 </main>
 <script>
 let appliedQuery = null;
+let reportRequestSeq = 0;
 const q = id => document.getElementById(id);
 function params() { const p = new URLSearchParams(); [['start_date','start'],['end_date','end'],['product_id','product'],['category_id','category'],['customer_id','customer']].forEach(([a,b]) => { if(q(b).value) p.set(a,q(b).value); }); return p; }
-async function run() { const query = params().toString(); const res = await fetch('/api/reports/sales?' + query); const data = await res.json(); if(!res.ok) return alert(data.message || 'Report failed'); const s=data.summary; q('summary').innerHTML=[['Revenue',s.revenue],['Previous',s.previous_revenue],['Change',s.change_percent == null ? '—' : s.change_percent + '%'],['Lines',s.invoice_lines]].map(x=>`<div class="bg-white rounded-xl p-4 shadow-sm"><div class="text-xs text-slate-500">${x[0]}</div><div class="text-lg font-bold mt-1">${x[1]}</div></div>`).join(''); q('rows').innerHTML=data.rows.map(r=>`<tr class="border-t"><td class="p-3">${r.sales_date||''}</td><td class="p-3">${r.product_name||''}</td><td class="p-3">${r.customer_name||''}</td><td class="p-3 text-right">${r.quantity}</td><td class="p-3 text-right">${r.revenue}</td></tr>`).join(''); appliedQuery = query; }
+function renderSummary(s) {
+    const container = q('summary');
+    container.replaceChildren();
+    [['Revenue', s.revenue], ['Previous', s.previous_revenue], ['Change', s.change_percent == null ? '—' : s.change_percent + '%'], ['Lines', s.invoice_lines]].forEach(([label, value]) => {
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-xl p-4 shadow-sm';
+        const labelEl = document.createElement('div');
+        labelEl.className = 'text-xs text-slate-500';
+        labelEl.textContent = label;
+        const valueEl = document.createElement('div');
+        valueEl.className = 'text-lg font-bold mt-1';
+        valueEl.textContent = value;
+        card.append(labelEl, valueEl);
+        container.append(card);
+    });
+}
+function renderRows(rows) {
+    const tbody = q('rows');
+    tbody.replaceChildren();
+    rows.forEach(r => {
+        const tr = document.createElement('tr');
+        tr.className = 'border-t';
+        [r.sales_date || '', r.product_name || '', r.customer_name || '', r.quantity, r.revenue].forEach((value, index) => {
+            const td = document.createElement('td');
+            td.className = index >= 3 ? 'p-3 text-right' : 'p-3';
+            td.textContent = value ?? '';
+            tr.append(td);
+        });
+        tbody.append(tr);
+    });
+}
+async function run() {
+    const requestId = ++reportRequestSeq;
+    const query = params().toString();
+    try {
+        const res = await fetch('/api/reports/sales?' + query);
+        const data = await res.json();
+        if (requestId !== reportRequestSeq) return;
+        if (!res.ok) return alert(data.message || 'Report failed');
+        renderSummary(data.summary);
+        renderRows(data.rows || []);
+        appliedQuery = query;
+    } catch (err) {
+        if (requestId !== reportRequestSeq) return;
+        alert(err.message || 'Report failed');
+    }
+}
 q('run').onclick=run; ['xlsx','pdf'].forEach(ext=>q(ext).onclick=()=>{ if (appliedQuery === null) return alert('Run a report before exporting.'); location.href='/api/reports/sales.'+ext+'?'+appliedQuery; }); run();
 </script>
 </body></html>

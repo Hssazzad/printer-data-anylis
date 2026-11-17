@@ -347,6 +347,8 @@
 
         // ---------- Dashboard data ----------
         let trendChartInstance = null;
+        let dashboardAlerts = [];
+        let showAllDashboardAlerts = false;
         function esc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
         function formatBDT(amount) {
             amount = amount || 0;
@@ -498,12 +500,14 @@
         }
 
         function renderSmartAlerts(alerts) {
+            dashboardAlerts = alerts || [];
             const container = document.getElementById('smart-alerts-list');
-            if (!alerts || !alerts.length) {
+            if (!dashboardAlerts.length) {
                 container.innerHTML = '<p class="text-xs text-emerald-700 bg-emerald-50 rounded-xl p-3">No urgent alerts.</p>';
                 return;
             }
-            container.innerHTML = alerts.slice(0, 12).map(alert => {
+            const visible = showAllDashboardAlerts ? dashboardAlerts : dashboardAlerts.slice(0, 12);
+            container.innerHTML = visible.map(alert => {
                 const isCustomer = alert.kind === 'inactive_customer';
                 const isRefill = alert.kind === 'ink_refill';
                 const title = isCustomer ? `Inactive customer: ${alert.customer_name}` : (isRefill ? `Ink refill due: ${alert.customer_name}` : `Low stock: ${alert.product_name}`);
@@ -513,7 +517,12 @@
                     <div class="text-amber-800 mt-1">${esc(alert.reason)}</div>
                     <div class="text-amber-700 mt-1">Data date: ${esc(alert.data_date)} · ${esc(value)}</div>
                 </div>`;
-            }).join('');
+            }).join('') + (dashboardAlerts.length > 12 ? `<button type="button" id="smart-alerts-toggle" class="md:col-span-2 rounded-xl border border-amber-200 bg-white px-3 py-2 text-xs font-bold text-amber-800 hover:bg-amber-50">${showAllDashboardAlerts ? 'Show fewer alerts' : `Show all ${dashboardAlerts.length} alerts (${dashboardAlerts.length - 12} more)`}</button>` : '');
+            const toggle = document.getElementById('smart-alerts-toggle');
+            if (toggle) toggle.addEventListener('click', () => {
+                showAllDashboardAlerts = !showAllDashboardAlerts;
+                renderSmartAlerts(dashboardAlerts);
+            });
         }
 
         loadSidebarMenus();

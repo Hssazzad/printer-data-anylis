@@ -74,6 +74,7 @@ def aggregate_affinity_rows(rows: List[Mapping[str, Any]], filters: Mapping[str,
     customer_map: Dict[str, Dict[str, Any]] = {}
     product_map: Dict[str, Dict[str, Any]] = {}
     repeat_map: Dict[str, set] = {}
+    monthly_invoices: Dict[str, Dict[str, set]] = {}
     monthly: Dict[str, Dict[str, float]] = {}
     for row in selected_rows:
         customer_key = str(row["customer_id"] or "DIRECT")
@@ -89,7 +90,8 @@ def aggregate_affinity_rows(rows: List[Mapping[str, Any]], filters: Mapping[str,
             customer["invoices"].add(str(row["sale_id"]))
         customer["products"].add(product_key)
         customer["last_purchase_date"] = max(customer["last_purchase_date"] or row["sales_date"], row["sales_date"])
-        repeat_map.setdefault(customer_key, set()).add(str(row.get("sale_id") or row["sales_date"]))
+        purchase_key = str(row.get("sale_id") or row["sales_date"])
+        repeat_map.setdefault(customer_key, set()).add(purchase_key)
 
         product = product_map.setdefault(product_key, {
             "product_id": row.get("product_id"), "product_name": row.get("product_name") or product_key,
@@ -107,6 +109,7 @@ def aggregate_affinity_rows(rows: List[Mapping[str, Any]], filters: Mapping[str,
         monthly.setdefault(period, {"quantity": 0.0, "spending": 0.0, "repeat_purchases": 0})
         monthly[period]["quantity"] += row["quantity"]
         monthly[period]["spending"] += row["amount"]
+        monthly_invoices.setdefault(period, {}).setdefault(customer_key, set()).add(purchase_key)
 
     def clean(item: Dict[str, Any]) -> Dict[str, Any]:
         for key in ("invoices", "products", "customers"):
@@ -124,10 +127,12 @@ def aggregate_affinity_rows(rows: List[Mapping[str, Any]], filters: Mapping[str,
     customers.sort(key=lambda item: item["spending"], reverse=True)
     products.sort(key=lambda item: item["spending"], reverse=True)
     repeat_purchases = sum(1 for invoices in repeat_map.values() if len(invoices) > 1)
-    for item in monthly.values():
+    for period, item in monthly.items():
         item["quantity"] = round(item["quantity"], 2)
         item["spending"] = round(item["spending"], 2)
-        item["repeat_purchases"] = repeat_purchases
+        item["repeat_purchases"] = sum(
+            1 for invoices in monthly_invoices.get(period, {}).values() if len(invoices) > 1
+        )
     return {
         "filters": selected,
         "customer_view": customers,

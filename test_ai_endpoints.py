@@ -59,9 +59,9 @@ class AIEndpointTests(unittest.TestCase):
             response = asyncio.run(endpoint(*args))
             self.assertEqual(response.status_code, 401)
 
-    def test_chat_rejects_invalid_or_non_object_json(self):
+    def test_chat_rejects_invalid_non_object_or_non_string_messages(self):
         with patch.object(main, "require_ai_auth", return_value=None):
-            for body in (b"{bad", b"[]", b"{}"):
+            for body in (b"{bad", b"[]", b"{}", b'{"message":123}', b'{"message":null}', b'{"message":{}}'):
                 response = asyncio.run(main.ai_chat(make_request(body)))
                 self.assertEqual(response.status_code, 422)
             too_long = json.dumps({"message": "x" * 2001}).encode()
@@ -142,8 +142,9 @@ class AIEndpointTests(unittest.TestCase):
             unknown = asyncio.run(main.ai_stream("bogus", make_request(b"", "/api/ai/bogus/stream")))
             self.assertEqual(unknown.status_code, 404)
 
-            invalid = asyncio.run(main.ai_stream("chat", make_request(b"{bad", "/api/ai/chat/stream")))
-            self.assertEqual(invalid.status_code, 422)
+            for body in (b"{bad", b'{"message":123}', b'{"message":null}'):
+                invalid = asyncio.run(main.ai_stream("chat", make_request(body, "/api/ai/chat/stream")))
+                self.assertEqual(invalid.status_code, 422)
 
             with patch.object(main, "build_business_context", side_effect=RuntimeError("db down")), \
                  patch.object(main.logger, "exception"):

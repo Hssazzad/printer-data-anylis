@@ -8,12 +8,46 @@ from typing import Any, Dict, List, Mapping
 from .connection import get_connection
 
 
+def _resolve_reports_menu_id() -> int | None:
+    """Return the sidebar menu ID for the Reports menu, or None if not found."""
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT id FROM sidebar_menus
+                    WHERE LOWER(title) LIKE '%report%' OR url LIKE '%report%'
+                    LIMIT 1
+                """)
+                row = cur.fetchone()
+                return int(row["id"]) if row and row.get("id") else None
+    except Exception:
+        return None
+
+
 def can_view_reports(user: Mapping[str, Any] | None) -> bool:
     """Reports are read-only and available to authenticated users with a menu grant."""
     if not user:
         return False
-    allowed = user.get("allowed_menus", "*")
-    return allowed == "*" or "reports" in allowed or "report" in allowed or user.get("role") == "Admin"
+    if user.get("role") == "Admin":
+        return True
+    allowed = user.get("allowed_menus")
+    if allowed is None:
+        return False
+    if allowed == "*":
+        return True
+    if isinstance(allowed, list):
+        # Backwards-compatible string grant (e.g. ["reports"], ["report"])
+        if "reports" in allowed or "report" in allowed:
+            return True
+        # Numeric ID grant: resolve the reports menu ID and check membership
+        report_id = _resolve_reports_menu_id()
+        if report_id is not None:
+            try:
+                allowed_ids = set(int(x) for x in allowed)
+            except (TypeError, ValueError):
+                return False
+            return report_id in allowed_ids
+    return False
 
 
 def _date(value: str | None, fallback: date) -> date:
@@ -53,6 +87,7 @@ def _query(filters: Mapping[str, Any]) -> List[Dict[str, Any]]:
         SELECT DATE(s.SALES_DATE) AS sales_date, sd.PRODUCT_ID AS product_id,
                p.PRODUCT_NAME AS product_name, c.CATEGORY_NAME AS category_name,
                s.CS_ID AS customer_id, COALESCE(cs.CS_NAME, s.CASH_CS_NAME, 'Cash Customer') AS customer_name,
+               COUNT(*) AS invoice_lines,
                SUM(sd.QTY) AS quantity, ROUND(SUM(sd.QTY * sd.UNIT_PRICE), 2) AS revenue
         FROM sales s JOIN sales_details sd ON sd.SALES_ID = s.SALES_ID
         JOIN product p ON p.PRODUCT_ID = sd.PRODUCT_ID
@@ -68,6 +103,7 @@ def _query(filters: Mapping[str, Any]) -> List[Dict[str, Any]]:
             cur.execute(sql, params)
             rows = cur.fetchall()
     for row in rows:
+        row["invoice_lines"] = int(row.get("invoice_lines") or 0)
         row["quantity"] = float(row.get("quantity") or 0)
         row["revenue"] = float(row.get("revenue") or 0)
         if hasattr(row.get("sales_date"), "strftime"):
@@ -95,7 +131,7 @@ def get_sales_report(filters: Mapping[str, Any]) -> Dict[str, Any]:
         "summary": {
             "revenue": round(revenue, 2),
             "quantity": round(sum(r["quantity"] for r in rows), 2),
-            "invoice_lines": len(rows),
+            "invoice_lines": sum(r["invoice_lines"] for r in rows),
             "previous_revenue": round(previous_revenue, 2),
             "change_percent": round((revenue - previous_revenue) / previous_revenue * 100, 2) if previous_revenue else None,
         },

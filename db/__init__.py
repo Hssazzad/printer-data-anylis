@@ -54,6 +54,8 @@ from .auth import (
     destroy_session,
     get_session_user,
     audit_event,
+    save_ai_chat,
+    get_ai_chat_history,
 )
 from .users import (
     get_dashboard_users_list,
@@ -116,6 +118,8 @@ __all__ = [
     "destroy_session",
     "get_session_user",
     "audit_event",
+    "save_ai_chat",
+    "get_ai_chat_history",
     "get_dashboard_users_list",
     "create_dashboard_user",
     "update_dashboard_user",

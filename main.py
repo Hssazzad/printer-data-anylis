@@ -22,6 +22,11 @@ from ai_service import (
     stream_forecast,
     stream_insights,
 )
+from database import (
+    save_ai_chat,
+    get_ai_chat_history,
+    get_session_user,
+)
 
 logger = logging.getLogger(__name__)
 _LOGIN_ATTEMPTS = defaultdict(deque)
@@ -298,8 +303,8 @@ def _affinity_filters(start_date: str = "", end_date: str = "", customer_id: str
 @app.get("/api/customer-affinity/report")
 def get_filtered_affinity_report_endpoint(request: Request, start_date: str = "", end_date: str = "",
                                           customer_id: str = "", product_id: str = "", category_id: str = ""):
-    if not is_authenticated(request):
-        return JSONResponse(status_code=401, content={"success": False, "message": "Unauthorized"})
+    if not _report_access(request):
+        return JSONResponse(status_code=403, content={"success": False, "message": "Report permission required."})
     try:
         return database.get_filtered_affinity_report(
             _affinity_filters(start_date, end_date, customer_id, product_id, category_id)
@@ -311,8 +316,8 @@ def get_filtered_affinity_report_endpoint(request: Request, start_date: str = ""
 @app.get("/api/customer-affinity/report.xlsx")
 def export_filtered_affinity_report(request: Request, start_date: str = "", end_date: str = "",
                                     customer_id: str = "", product_id: str = "", category_id: str = ""):
-    if not is_authenticated(request):
-        return JSONResponse(status_code=401, content={"success": False, "message": "Unauthorized"})
+    if not _report_access(request):
+        return JSONResponse(status_code=403, content={"success": False, "message": "Report permission required."})
     try:
         report = database.get_filtered_affinity_report(
             _affinity_filters(start_date, end_date, customer_id, product_id, category_id)
@@ -570,7 +575,12 @@ async def _chat_question(request: Request):
         return None, JSONResponse(status_code=422, content={"success": False, "message": "Invalid JSON body."})
     if not isinstance(payload, dict):
         return None, JSONResponse(status_code=422, content={"success": False, "message": "Invalid request body."})
-    question = str(payload.get("message", "")).strip()
+    raw_message = payload.get("message")
+    if raw_message is None:
+        return None, JSONResponse(status_code=422, content={"success": False, "message": "Message is required."})
+    if not isinstance(raw_message, str):
+        return None, JSONResponse(status_code=422, content={"success": False, "message": "Message must be a string."})
+    question = raw_message.strip()
     if not question:
         return None, JSONResponse(status_code=422, content={"success": False, "message": "Message is required."})
     if len(question) > 2000:
@@ -599,6 +609,12 @@ async def ai_chat(request: Request):
     except Exception:
         logger.exception("AI chat request failed")
         return JSONResponse(status_code=500, content={"success": False, "message": "AI request failed."})
+    try:
+        user = get_session_user(request.cookies.get("session_token"))
+        if user:
+            await run_in_threadpool(save_ai_chat, user["id"], "chat", question, answer)
+    except Exception:
+        logger.exception("Could not save AI chat history")
     return {"success": True, "answer": answer, "metadata": context_metadata(context)}
 
 
@@ -620,6 +636,12 @@ async def ai_insights(request: Request):
     except Exception:
         logger.exception("AI insights request failed")
         return JSONResponse(status_code=500, content={"success": False, "message": "AI request failed."})
+    try:
+        user = get_session_user(request.cookies.get("session_token"))
+        if user:
+            await run_in_threadpool(save_ai_chat, user["id"], "insights", "", answer)
+    except Exception:
+        logger.exception("Could not save AI chat history")
     return {"success": True, "answer": answer, "metadata": context_metadata(context)}
 
 
@@ -641,6 +663,12 @@ async def ai_forecast(request: Request):
     except Exception:
         logger.exception("AI forecast request failed")
         return JSONResponse(status_code=500, content={"success": False, "message": "AI request failed."})
+    try:
+        user = get_session_user(request.cookies.get("session_token"))
+        if user:
+            await run_in_threadpool(save_ai_chat, user["id"], "forecast", "", answer)
+    except Exception:
+        logger.exception("Could not save AI chat history")
     return {"success": True, "answer": answer, "metadata": context_metadata(context)}
 
 
@@ -675,11 +703,20 @@ async def ai_stream(action: str, request: Request):
     metadata = context_metadata(context)
 
     def event_stream():
+        full_answer = ""
         try:
             yield _sse({"meta": metadata})
             for delta in chunks:
+                full_answer += delta
                 yield _sse({"delta": delta})
             yield _sse({"done": True})
+            user = get_session_user(request.cookies.get("session_token"))
+            if user:
+                save_ai_chat(
+                    user["id"], action,
+                    question if action == "chat" else "",
+                    full_answer,
+                )
         except AIServiceError as exc:
             yield _sse({"error": str(exc)})
         except Exception:
@@ -691,6 +728,26 @@ async def ai_stream(action: str, request: Request):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@app.get("/api/ai/history")
+async def ai_history(request: Request, action: str = None, keyword: str = None,
+                     from_date: str = None, to_date: str = None, limit: int = 50):
+    """Retrieve AI chat history for the authenticated user with optional filters."""
+    unauthorized = require_ai_auth(request)
+    if unauthorized:
+        return unauthorized
+    user = get_session_user(request.cookies.get("session_token"))
+    if not user:
+        return JSONResponse(status_code=401, content={"success": False, "message": "Unauthorized"})
+    try:
+        rows = await run_in_threadpool(
+            get_ai_chat_history, user["id"], action, keyword, from_date, to_date, limit
+        )
+        return {"success": True, "chats": rows}
+    except Exception:
+        logger.exception("Could not fetch AI chat history")
+        return JSONResponse(status_code=500, content={"success": False, "message": "Could not fetch history."})
 
 
 # ==============================================================================
@@ -731,8 +788,8 @@ def _peak_filters(start_date: str = "", end_date: str = "", product_id: str = ""
 @app.get("/api/peak/report")
 def get_filtered_peak_report_endpoint(request: Request, start_date: str = "", end_date: str = "",
                                       product_id: str = "", category_id: str = ""):
-    if not is_authenticated(request):
-        return JSONResponse(status_code=401, content={"success": False, "message": "Unauthorized"})
+    if not _report_access(request):
+        return JSONResponse(status_code=403, content={"success": False, "message": "Report permission required."})
     try:
         return database.get_filtered_peak_report(_peak_filters(start_date, end_date, product_id, category_id))
     except ValueError as exc:
@@ -742,8 +799,8 @@ def get_filtered_peak_report_endpoint(request: Request, start_date: str = "", en
 @app.get("/api/peak/report.xlsx")
 def export_filtered_peak_report(request: Request, start_date: str = "", end_date: str = "",
                                 product_id: str = "", category_id: str = ""):
-    if not is_authenticated(request):
-        return JSONResponse(status_code=401, content={"success": False, "message": "Unauthorized"})
+    if not _report_access(request):
+        return JSONResponse(status_code=403, content={"success": False, "message": "Report permission required."})
     try:
         report = database.get_filtered_peak_report(_peak_filters(start_date, end_date, product_id, category_id))
         from openpyxl import Workbook

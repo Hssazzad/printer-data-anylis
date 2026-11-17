@@ -98,6 +98,17 @@ def init_auth_system():
                     INDEX idx_audit_created_at (created_at)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
             """)
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS dashboard_ai_chat (
+                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    user_id INT NOT NULL,
+                    action_type ENUM('chat','insights','forecast') NOT NULL,
+                    question TEXT NOT NULL,
+                    answer TEXT NOT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_ai_chat_user_created (user_id, created_at)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+            """)
 
             # 3. Seed or ensure admin user exists
             cur.execute("SELECT * FROM dashboard_auth WHERE username = 'admin' OR phone = 'admin'")
@@ -231,3 +242,58 @@ def get_session_user(raw_token: str) -> Optional[Dict[str, Any]]:
                 except Exception:
                     user["allowed_menus"] = [int(x.strip()) for x in str(raw_menus).split(",") if x.strip().isdigit()]
             return user
+
+
+def save_ai_chat(user_id: int, action_type: str, question: str, answer: str) -> int:
+    """Persist one AI interaction for later retrieval by the user."""
+    init_auth_system()
+    if action_type not in ("chat", "insights", "forecast"):
+        action_type = "chat"
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO dashboard_ai_chat (user_id, action_type, question, answer)
+                VALUES (%s, %s, %s, %s)
+                """,
+                (int(user_id), action_type, str(question)[:2000], str(answer)),
+            )
+            conn.commit()
+            cur.execute("SELECT LAST_INSERT_ID() as id")
+            row = cur.fetchone()
+            return int(row["id"]) if row else 0
+
+
+def get_ai_chat_history(user_id: int, action_type: str = None, keyword: str = None,
+                        from_date: str = None, to_date: str = None, limit: int = 50):
+    """Retrieve previous AI chats for a user, optionally filtered."""
+    init_auth_system()
+    if limit > 200:
+        limit = 200
+    sql = """
+        SELECT id, action_type, question, answer, created_at
+        FROM dashboard_ai_chat
+        WHERE user_id = %s
+    """
+    params = [int(user_id)]
+    if action_type in ("chat", "insights", "forecast"):
+        sql += " AND action_type = %s"
+        params.append(action_type)
+    if keyword:
+        sql += " AND (question LIKE %s OR answer LIKE %s)"
+        like = "%" + str(keyword) + "%"
+        params.extend([like, like])
+    if from_date:
+        sql += " AND created_at >= %s"
+        params.append(from_date)
+    if to_date:
+        sql += " AND created_at <= %s"
+        params.append(to_date)
+    sql += " ORDER BY created_at DESC LIMIT %s"
+    params.append(int(limit))
+
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(sql, tuple(params))
+            rows = cur.fetchall()
+    return rows

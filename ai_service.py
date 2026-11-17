@@ -1,4 +1,4 @@
-"""Read-only business context and Gemini responses for the dashboard assistant."""
+"""Read-only business context and Groq AI responses for the dashboard assistant."""
 
 import json
 import logging
@@ -29,13 +29,7 @@ _RETRYABLE_TRANSPORT_ERRORS = frozenset({
 
 
 def _timeout_ms() -> int:
-    return env_int("GEMINI_TIMEOUT_MS", 60000, minimum=1000)
-
-
-def _http_options():
-    from google.genai import types
-
-    return types.HttpOptions(timeout=_timeout_ms())
+    return env_int("GROQ_TIMEOUT_MS", 60000, minimum=1000)
 
 
 class AIServiceError(RuntimeError):
@@ -43,16 +37,17 @@ class AIServiceError(RuntimeError):
 
 
 def _get_client():
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    """Return a Groq client (OpenAI-compatible)."""
+    api_key = os.getenv("GROQ_API_KEY", "").strip()
     if not api_key:
-        raise AIServiceError("GEMINI_API_KEY is not configured on the server.")
+        raise AIServiceError("GROQ_API_KEY is not configured on the server.")
 
     try:
-        from google import genai
+        from openai import OpenAI
     except ImportError as exc:
-        raise AIServiceError("The google-genai package is not installed on the server.") from exc
+        raise AIServiceError("The openai package is not installed on the server.") from exc
 
-    return genai.Client(api_key=api_key, http_options=_http_options())
+    return OpenAI(api_key=api_key, base_url="https://api.groq.com/openai/v1")
 
 
 def build_business_context() -> Dict[str, Any]:
@@ -86,7 +81,9 @@ def build_business_context() -> Dict[str, Any]:
             customer.pop(field, None)
 
     observed_months = [row for row in trend if not row.get("missing")]
-    context["forecast_three_month"] = forecast_revenue(observed_months, periods=3)
+    current_month = time.strftime("%Y-%m")
+    complete_months = [row for row in observed_months if row.get("year_month") != current_month]
+    context["forecast_three_month"] = forecast_revenue(complete_months, periods=3)
     latest_month = trend[-1].get("year_month") if trend else None
     peak_month = timing.get("peak_month") or {}
     peak_day = timing.get("peak_day") or {}
@@ -105,9 +102,9 @@ def build_business_context() -> Dict[str, Any]:
     }
     context["forecast_readiness"] = {
         "window_months": len(trend),
-        "observed_months": len(observed_months),
+        "observed_months": len(complete_months),
         "missing_months": missing_months,
-        "sufficient": len(observed_months) >= 3,
+        "sufficient": len(complete_months) >= 3,
         "minimum_required": 3,
     }
     context["peak_period"] = {
@@ -143,7 +140,7 @@ def _context_text(context: Dict[str, Any]) -> str:
 
 
 def _model_name() -> str:
-    return os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash"
+    return os.getenv("GROQ_MODEL", "qwen/qwen3.8-27b").strip() or "qwen/qwen3.8-27b"
 
 
 def _prompt(system_prompt: str, user_prompt: str, context: Dict[str, Any]) -> str:
@@ -210,15 +207,13 @@ def _complete(system_prompt: str, user_prompt: str, context: Dict[str, Any]) -> 
     prompt = _prompt(system_prompt, user_prompt, context)
     for attempt in range(_MAX_ATTEMPTS):
         try:
-            response = client.models.generate_content(
+            response = client.chat.completions.create(
                 model=_model_name(),
-                contents=prompt,
-                config={
-                    "temperature": 0.1,
-                    "max_output_tokens": 700,
-                },
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.1,
+                max_tokens=700,
             )
-            content = response.text
+            content = response.choices[0].message.content
             if not content:
                 raise AIServiceError("The AI provider returned an empty response.")
             return content.strip()
@@ -242,16 +237,15 @@ def _stream_complete(system_prompt: str, user_prompt: str, context: Dict[str, An
     for attempt in range(_MAX_ATTEMPTS):
         emitted = False
         try:
-            stream = client.models.generate_content_stream(
+            stream = client.chat.completions.create(
                 model=_model_name(),
-                contents=prompt,
-                config={
-                    "temperature": 0.1,
-                    "max_output_tokens": 700,
-                },
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.1,
+                max_tokens=700,
+                stream=True,
             )
             for chunk in stream:
-                text = getattr(chunk, "text", None)
+                text = chunk.choices[0].delta.content
                 if text:
                     emitted = True
                     yield text

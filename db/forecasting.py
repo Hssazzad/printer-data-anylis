@@ -28,6 +28,11 @@ def _month_label(period: str) -> str:
     return date.fromisoformat(period + "-01").strftime("%b %Y")
 
 
+def _period_index(period: str) -> int:
+    year, month = period.split("-")
+    return int(year) * 12 + int(month) - 1
+
+
 def fill_monthly_gaps(history: Iterable[Mapping[str, Any]], months: int = 12) -> tuple[List[Dict[str, Any]], List[str]]:
     """Return a contiguous monthly window ending at the latest observed month.
 
@@ -93,13 +98,15 @@ def _forecast_rows(rows: List[Dict[str, Any]], periods: int, output_key: str) ->
 
     values = [row["value"] for row in rows]
     n = len(values)
-    x_mean = (n - 1) / 2
+    first_index = _period_index(rows[0]["period"])
+    x_values = [_period_index(row["period"]) - first_index for row in rows]
+    x_mean = sum(x_values) / n
     y_mean = sum(values) / n
-    denominator = sum((x - x_mean) ** 2 for x in range(n))
-    slope = sum((x - x_mean) * (values[x] - y_mean) for x in range(n)) / denominator if denominator else 0
+    denominator = sum((x - x_mean) ** 2 for x in x_values)
+    slope = sum((x - x_mean) * (value - y_mean) for x, value in zip(x_values, values)) / denominator if denominator else 0
     intercept = y_mean - slope * x_mean
 
-    predictions = [max(0.0, intercept + slope * x) for x in range(n)]
+    predictions = [max(0.0, intercept + slope * x) for x in x_values]
     errors = [abs(actual - predicted) / abs(actual) for actual, predicted in zip(values, predictions) if actual]
     accuracy = round(max(0.0, 100 - (sum(errors) / len(errors) * 100)), 1) if errors else None
 
@@ -111,7 +118,7 @@ def _forecast_rows(rows: List[Dict[str, Any]], periods: int, output_key: str) ->
         month = month % 12 + 1
         forecast.append({
             "period": f"{year:04d}-{month:02d}",
-            output_key: round(max(0.0, intercept + slope * (n - 1 + offset)), 2),
+            output_key: round(max(0.0, intercept + slope * (x_values[-1] + offset)), 2),
         })
     return {
         "status": "ok",
@@ -148,6 +155,7 @@ def forecast_product_demand(product_id: str, periods: int = 3) -> Dict[str, Any]
     """Load product history without exposing customer data to the forecast."""
     from .connection import get_connection
 
+    current_month = date.today().replace(day=1).isoformat()
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -156,10 +164,11 @@ def forecast_product_demand(product_id: str, periods: int = 3) -> Dict[str, Any]
                 FROM sales_details sd
                 JOIN sales s ON s.SALES_ID = sd.SALES_ID
                 WHERE sd.PRODUCT_ID = %s AND s.SALES_DATE IS NOT NULL
+                  AND s.SALES_DATE < %s
                 GROUP BY LEFT(s.SALES_DATE, 7)
                 ORDER BY period
                 """,
-                (product_id,),
+                (product_id, current_month),
             )
             result = forecast_demand(cur.fetchall(), periods)
     result["product_id"] = product_id

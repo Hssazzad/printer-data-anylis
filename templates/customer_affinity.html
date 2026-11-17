@@ -377,6 +377,7 @@
         let affinityReportData = null, affinityReportView = 'customer';
         let appliedAffinityReportQuery = null;
         let affinityResultQuery = '';
+        let affinityReportRequestSeq = 0;
 
         function esc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
         function formatBDT(amount) { return '৳' + Math.round(amount || 0).toLocaleString('en-US'); }
@@ -406,7 +407,7 @@
         function renderAffinityReport(report) {
             affinityReportData = report;
             const customers = (report.customer_view || []).slice(0, 8);
-            const products = (report.product_view || []).slice(0, 8);
+            const products = (report.product_view || []).slice().sort((a, b) => (b.quantity || 0) - (a.quantity || 0)).slice(0, 8);
             const monthly = report.monthly || [];
             affinityCustomerChart = replaceAffinityChart(affinityCustomerChart, 'affinityCustomerChart', {
                 type: 'bar', data: { labels: customers.map(x => x.customer_name), datasets: [{ label: 'Spending', data: customers.map(x => x.spending), backgroundColor: '#2563eb' }] },
@@ -459,12 +460,14 @@
         }
 
         async function loadFilteredAffinityReport() {
+            const requestId = ++affinityReportRequestSeq;
             const status = document.getElementById('affinity-report-status');
             const query = affinityReportParams().toString();
             status.textContent = 'Loading filtered report…';
             try {
                 const res = await fetch('/api/customer-affinity/report?' + query);
                 const report = await res.json();
+                if (requestId !== affinityReportRequestSeq) return;
                 if (!res.ok) throw new Error(report.message || 'Report could not be loaded');
                 document.getElementById('affinity-refresh-time').textContent = `Refreshed ${report.generated_at || 'now'}`;
                 status.textContent = report.summary.sales_lines ? `${report.summary.sales_lines.toLocaleString()} matching sales lines.` : 'No data matches these filters.';
@@ -475,6 +478,7 @@
                 renderAffinityReport(report);
                 appliedAffinityReportQuery = query;
             } catch (err) {
+                if (requestId !== affinityReportRequestSeq) return;
                 status.textContent = err.message || 'Could not load filtered report.';
             }
         }
