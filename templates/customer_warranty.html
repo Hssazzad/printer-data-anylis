@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Customer Warranty Intelligence — check if an item is still covered, and see which warranties end soon.">
+    <title>Warranty Tracking — Printer Analytics</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Bengali:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --ink: #0f172a; --ink-soft: #475569; --muted: #8a94a6; --paper: #f6f5f1; --surface: #ffffff; --line: #e7e5df; --soft: #faf9f6;
+            --accent: #2f5bea; --good: #0f8a5f; --good-soft: #e8f6ef; --bad: #c2413a; --bad-soft: #fdecea; --warn: #b45309; --warn-soft: #fdf3e3;
+            --ease: cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        body { font-family: 'Plus Jakarta Sans', 'Noto Sans Bengali', system-ui, sans-serif; background: var(--paper); color: var(--ink); }
+        .num { font-variant-numeric: tabular-nums; }
+        .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; }
+        .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12.5px; font-weight: 700; border-radius: 12px; padding: 8px 13px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); transition: background .2s, transform .15s var(--ease); white-space: nowrap; }
+        .btn:hover { background: #f1f0eb; }
+        .btn:active { transform: scale(.97); }
+        .btn:disabled { opacity: .5; cursor: not-allowed; }
+        .btn-primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+        .btn-primary:hover { background: #1e293b; }
+        .btn:focus-visible, .lens:focus-visible, .row-main:focus-visible, .field:focus, .lookup input:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+        .field { width: 100%; font-size: 13px; border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; background: var(--surface); color: var(--ink); }
+        .tag { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
+        .tag-good { background: var(--good-soft); color: var(--good); }
+        .tag-warn { background: var(--warn-soft); color: var(--warn); }
+        .tag-bad { background: var(--bad-soft); color: var(--bad); }
+        .tag-plain { background: #f1f0eb; color: var(--ink-soft); }
+
+        .lookup { position: relative; }
+        .lookup input { width: 100%; font-size: 19px; font-weight: 600; padding: 18px 18px 18px 54px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); box-shadow: 0 14px 34px -26px rgba(15,23,42,.45); }
+        .lookup input::placeholder { color: #a7a196; font-weight: 500; }
+        .lookup .icon { position: absolute; left: 18px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+
+        .lenses { display: flex; flex-wrap: wrap; gap: 8px; }
+        .lens { display: inline-flex; align-items: baseline; gap: 8px; padding: 9px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); font-size: 13px; font-weight: 700; color: var(--ink-soft); }
+        .lens .count { font-size: 17px; font-weight: 800; }
+        .lens[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+
+        /* Coverage line: start to end, with a pin for today */
+        .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 14px 20px; border-top: 1px solid #f1f0eb; transition: background .15s; }
+        .row:hover { background: var(--soft); }
+        .row-main { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(220px, 1.4fr) 140px; gap: 18px; align-items: center; text-align: left; width: 100%; }
+        .cover { position: relative; height: 10px; border-radius: 5px; background: #ebe9e3; }
+        .cover .used { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; }
+        .cover .today { position: absolute; top: -4px; width: 2px; height: 18px; background: var(--ink); border-radius: 1px; }
+        .cover.is-unknown { background: repeating-linear-gradient(135deg, #e3dfd5 0 5px, #f3f1ec 5px 10px); }
+        .skeleton { position: relative; overflow: hidden; background: #ebe9e3; border-radius: 8px; }
+        .skeleton::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent); animation: shimmer 1.4s infinite; }
+        @keyframes shimmer { 100% { transform: translateX(100%); } }
+
+        .drawer-back { position: fixed; inset: 0; z-index: 62; background: rgba(15,23,42,.4); }
+        .drawer-back[hidden] { display: none; }
+        .drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 63; width: min(560px, 100%); background: var(--paper); overflow-y: auto; box-shadow: -30px 0 60px -30px rgba(15,23,42,.45); transform: translateX(100%); transition: transform .35s var(--ease); }
+        .drawer.open { transform: translateX(0); }
+        .toast { position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); z-index: 70; border-radius: 12px; padding: 10px 16px; font-size: 13px; font-weight: 700; color: #fff; background: var(--ink); }
+        .toast[hidden] { display: none; }
+
+        .sidebar-scroll::-webkit-scrollbar { width: 4px; }
+        .sidebar-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 4px; }
+        .sidebar-nav-item { transition: all 0.15s ease; }
+        .sidebar-nav-item:hover { background: rgba(255,255,255,0.08); }
+        @media (max-width: 1023px) {
+            .sidebar-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 40; display: none; }
+            .sidebar-overlay.active { display: block; }
+        }
+        @media (max-width: 767px) {
+            .row { padding: 14px 16px; }
+            .row-main { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+            .row .truncate { white-space: normal; }
+            .lookup input { font-size: 16px; }
+        }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+    </style>
+    <script src="/static/report_state.js?v=1"></script>
+</head>
+<body class="min-h-screen antialiased" data-is-admin="{{ 'true' if user and user.role and user.role.lower() == 'admin' else 'false' }}">
+
+    <!-- ===== SIDEBAR ===== -->
+    <aside id="sidebar" class="fixed top-0 left-0 z-50 h-screen w-64 bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white flex flex-col transition-all duration-300 ease-in-out -translate-x-full lg:translate-x-0 shadow-2xl" aria-label="Main navigation">
+        <div class="h-16 flex items-center justify-between px-5 border-b border-white/10 shrink-0">
+            <div class="flex items-center gap-3 overflow-hidden">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-500 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/25 shrink-0"><i data-lucide="printer" class="w-5 h-5"></i></div>
+                <div class="overflow-hidden">
+                    <h1 class="font-bold text-sm leading-tight truncate">Printer Analytics</h1>
+                    <p class="text-[10px] text-slate-400 truncate">Fleet Ops &amp; Intelligence</p>
+                </div>
+            </div>
+            <button onclick="toggleSidebar()" class="lg:hidden text-slate-400 hover:text-white p-1 rounded-lg" aria-label="Close menu"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <nav id="sidebar-nav-container" class="flex-1 overflow-y-auto sidebar-scroll py-4 px-3 space-y-1">
+            <div class="px-3 py-4 text-xs text-slate-500 flex items-center gap-2"><i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Loading menus…</span></div>
+        </nav>
+        <div class="p-3 border-t border-white/10 shrink-0">
+            <a href="/logout" class="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-xl bg-white/5 hover:bg-rose-600/80 text-slate-300 hover:text-white transition text-xs font-semibold border border-white/10"><i data-lucide="log-out" class="w-3.5 h-3.5"></i><span>Sign Out</span></a>
+        </div>
+    </aside>
+    <div id="sidebar-overlay" class="sidebar-overlay" onclick="toggleSidebar()"></div>
+
+    <!-- ===== MAIN ===== -->
+    <div id="main-content" class="transition-all duration-300 ease-in-out lg:ml-64 min-h-screen flex flex-col">
+        <header class="sticky top-0 z-30 backdrop-blur bg-[rgba(246,245,241,.85)] border-b border-[var(--line)]">
+            <div class="px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <button onclick="toggleSidebar()" class="btn !p-2" aria-label="Toggle menu"><i data-lucide="menu" class="w-5 h-5"></i></button>
+                    <nav class="hidden sm:flex items-center gap-2 text-xs text-[var(--ink-soft)]" aria-label="Breadcrumb">
+                        <a href="/" class="hover:text-[var(--ink)]">Dashboard</a><i data-lucide="chevron-right" class="w-3 h-3 text-[var(--muted)]"></i>
+                        <span>Customer Insights</span><i data-lucide="chevron-right" class="w-3 h-3 text-[var(--muted)]"></i>
+                        <span class="font-bold text-[var(--ink)]">Customer Warranty Intelligence</span>
+                    </nav>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="add-button" type="button" class="btn btn-primary hidden"><i data-lucide="plus" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Add warranty</span></button>
+                    <button id="refresh-button" type="button" class="btn" aria-label="Reload"><i id="refresh-icon" data-lucide="refresh-cw" class="w-3.5 h-3.5"></i></button>
+                </div>
+            </div>
+        </header>
+
+        <main class="flex-1 px-4 sm:px-6 lg:px-8 py-7 max-w-[1400px] w-full mx-auto space-y-6">
+            <section aria-labelledby="page-title" class="space-y-4">
+                <div>
+                    <h2 id="page-title" class="text-[30px] sm:text-[34px] font-extrabold tracking-tight leading-[1.1]">Is it still under warranty?</h2>
+                    <p id="hero-sub" class="mt-2 text-[14px] text-[var(--ink-soft)] max-w-2xl">When a customer brings something back, type the serial number, invoice, phone or customer name.</p>
+                </div>
+                <div class="lookup">
+                    <i data-lucide="search" class="icon w-6 h-6"></i>
+                    <input id="search-input" type="search" autocomplete="off" maxlength="100" placeholder="Serial, invoice, phone, customer or product" aria-label="Search warranties">
+                </div>
+            </section>
+
+            <div id="error-banner" role="alert" class="hidden rounded-2xl px-4 py-3 text-[13px] font-semibold" style="background:var(--bad-soft);color:var(--bad);border:1px solid #f5c9c5"></div>
+
+            <section class="panel overflow-hidden" id="results-region" aria-labelledby="results-heading">
+                <div class="px-5 pt-5 pb-4 space-y-3">
+                    <div class="lenses" role="group" aria-label="Show warranties">
+                        <button type="button" class="lens" data-status="expiring_soon" aria-pressed="true"><span class="count num" style="color:var(--warn)" data-count="expiring_soon">–</span>Ending soon</button>
+                        <button type="button" class="lens" data-status="active" aria-pressed="false"><span class="count num" style="color:var(--good)" data-count="active">–</span>Covered</button>
+                        <button type="button" class="lens" data-status="expired" aria-pressed="false"><span class="count num" style="color:var(--bad)" data-count="expired">–</span>Ended</button>
+                        <button type="button" class="lens" data-status="not_started" aria-pressed="false"><span class="count num" data-count="not_started">–</span>Not started yet</button>
+                        <button type="button" class="lens" data-status="unknown" aria-pressed="false"><span class="count num text-[var(--ink-soft)]" data-count="unknown">–</span>Dates missing</button>
+                        <button type="button" class="lens" data-status="all" aria-pressed="false"><span class="count num text-[var(--ink-soft)]" data-count="all">–</span>All</button>
+                    </div>
+                    <div>
+                        <h3 id="results-heading" class="text-[16px] font-extrabold">Ending soon</h3>
+                        <p id="results-sub" class="text-[12.5px] text-[var(--ink-soft)] mt-0.5"></p>
+                    </div>
+                </div>
+                <div id="rows" aria-live="polite"></div>
+                <div id="results-pagination" class="px-5 py-3 border-t border-[#f1f0eb]"></div>
+            </section>
+            <p id="counts-note" class="text-[11.5px] text-[var(--muted)]">Card counts represent warranty records, not unique customers.</p>
+        </main>
+        <footer class="text-center py-5 text-[11.5px] text-[var(--muted)]">Printer Analytics</footer>
+    </div>
+
+    <!-- Drawer -->
+    <div id="drawer-back" class="drawer-back" hidden></div>
+    <aside id="drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" aria-hidden="true">
+        <div class="sticky top-0 z-10 bg-[rgba(246,245,241,.92)] backdrop-blur px-5 py-4 flex items-start justify-between gap-3 border-b border-[var(--line)]">
+            <div class="min-w-0"><h3 id="drawer-title" class="text-[16px] font-extrabold leading-snug">Warranty</h3><p id="drawer-sub" class="text-[12px] text-[var(--muted)] mt-0.5"></p></div>
+            <button id="drawer-close" type="button" class="btn !p-2" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+        <div id="drawer-body" class="p-5 space-y-5"></div>
+    </aside>
+    <div id="toast" class="toast" role="status" hidden></div>
+
+    <script>
+        // ---------------- Helpers ----------------
+        function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+        function refreshIcons() { if (window.lucide) lucide.createIcons(); }
+        function debounce(fn, wait) { let t; const d = (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), wait); }; d.cancel = () => clearTimeout(t); return d; }
+        const isNum = v => v !== null && v !== undefined && v !== '' && !Number.isNaN(Number(v));
+        const fmt = n => Math.round(Number(n) || 0).toLocaleString('en-US');
+        const IS_ADMIN = document.body.dataset.isAdmin === 'true';
+        function dateLabel(iso) {
+            const d = iso ? new Date(String(iso).slice(0, 10) + 'T00:00:00') : null;
+            return d && !isNaN(d) ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+        }
+        function money(amount) {
+            if (!isNum(amount)) return 'Unknown';
+            const v = Math.abs(Number(amount));
+            if (v >= 100000) return `৳${(v / 100000).toFixed(2)} Lakh`;
+            return `৳${Math.round(v).toLocaleString('en-US')}`;
+        }
+        async function apiFetch(url, options = {}) {
+            const response = await fetch(url, { headers: { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}) }, ...options });
+            if (response.status === 401) { window.location.href = '/login'; throw new Error('Please sign in again.'); }
+            let body = {};
+            try { body = await response.json(); } catch (err) { body = {}; }
+            if (!response.ok || body.success === false) {
+                const error = new Error(typeof body.message === 'string' ? body.message : `The request failed (${response.status}).`);
+                error.status = response.status;
+                throw error;
+            }
+            return body;
+        }
+        function callLink(phone, valid, name) {
+            const tel = String(phone || '').replace(/[^0-9+]/g, '');
+            return valid !== false && tel.length >= 7 ? `<a class="btn !py-1.5" href="tel:${esc(tel)}" aria-label="Call ${esc(name)}"><i data-lucide="phone" class="w-3.5 h-3.5"></i>Call</a>` : '';
+        }
+        function toast(text) { const t = document.getElementById('toast'); t.textContent = text; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3000); }
+
+        // ---------------- Sidebar ----------------
+        let isSidebarCollapsed = localStorage.getItem('sidebar_collapsed') === 'true';
+        let isMobileSidebarOpen = false;
+        function applySidebarState() {
+            const sidebar = document.getElementById('sidebar');
+            const main = document.getElementById('main-content');
+            const overlay = document.getElementById('sidebar-overlay');
+            if (window.innerWidth >= 1024) {
+                overlay.classList.remove('active');
+                sidebar.classList.toggle('lg:-translate-x-full', isSidebarCollapsed);
+                sidebar.classList.toggle('lg:translate-x-0', !isSidebarCollapsed);
+                main.classList.toggle('lg:ml-0', isSidebarCollapsed);
+                main.classList.toggle('lg:ml-64', !isSidebarCollapsed);
+            } else {
+                main.classList.remove('lg:ml-0'); main.classList.add('lg:ml-64');
+                sidebar.classList.toggle('translate-x-0', isMobileSidebarOpen);
+                sidebar.classList.toggle('-translate-x-full', !isMobileSidebarOpen);
+                overlay.classList.toggle('active', isMobileSidebarOpen);
+            }
+        }
+        function toggleSidebar() {
+            if (window.innerWidth >= 1024) { isSidebarCollapsed = !isSidebarCollapsed; localStorage.setItem('sidebar_collapsed', isSidebarCollapsed); }
+            else { isMobileSidebarOpen = !isMobileSidebarOpen; }
+            applySidebarState();
+        }
+        async function loadSidebarMenus() {
+            const container = document.getElementById('sidebar-nav-container');
+            try {
+                const menus = await apiFetch('/api/menus');
+                if (!menus || !menus.length) { container.innerHTML = '<p class="p-4 text-xs text-slate-500 text-center">No menus found</p>'; return; }
+                const path = window.location.pathname;
+                const isCurrent = url => url === path || (path.endsWith('customer-warranty') && String(url || '').endsWith('customer-warranty'));
+                const sections = {};
+                menus.forEach(m => { (sections[m.section || 'General'] ||= []).push(m); });
+                let html = '';
+                for (const [title, items] of Object.entries(sections)) {
+                    html += `<p class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-3 mt-4 mb-2 first:mt-1">${esc(title)}</p>`;
+                    items.forEach((m, idx) => {
+                        const subs = m.submenus || [];
+                        if (subs.length) {
+                            const open = subs.some(s => isCurrent(s.url));
+                            const id = `menu-${Number(m.id) || idx}`;
+                            html += `<div><button type="button" data-menu-toggle="${id}" aria-expanded="${open}" class="sidebar-nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-lg ${open ? 'text-white bg-white/10' : 'text-slate-300 hover:text-white'}">
+                                <span class="flex items-center gap-3 overflow-hidden"><span class="w-8 h-8 rounded-lg ${open ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400'} flex items-center justify-center shrink-0"><i data-lucide="${esc(m.icon || 'folder')}" class="w-4 h-4"></i></span><span class="truncate text-xs ${open ? 'font-bold' : 'font-medium'}">${esc(m.title)}</span></span>
+                                <i id="${id}-arrow" data-lucide="chevron-right" class="w-4 h-4 text-slate-400 transition-transform ${open ? 'rotate-90' : ''}"></i></button>
+                                <div id="${id}-submenu" class="space-y-1 pl-4 pr-1 mt-1 border-l-2 border-slate-800 ml-4 ${open ? '' : 'hidden'}">${subs.map(s => {
+                                    const active = isCurrent(s.url);
+                                    return `<a href="${esc(s.url)}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition ${active ? 'bg-blue-600 text-white font-bold' : 'text-slate-400 hover:text-white hover:bg-white/5'}"><i data-lucide="${esc(s.icon || 'circle')}" class="w-2.5 h-2.5 shrink-0"></i><span class="truncate">${esc(s.title)}</span></a>`;
+                                }).join('')}</div></div>`;
+                        } else {
+                            const active = isCurrent(m.url);
+                            html += `<a href="${esc(m.url)}" class="sidebar-nav-item flex items-center gap-3 px-3 py-2.5 rounded-lg ${active ? 'text-white font-bold bg-white/10' : 'text-slate-400 hover:text-white'}"><span class="w-8 h-8 rounded-lg ${active ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400'} flex items-center justify-center shrink-0"><i data-lucide="${esc(m.icon || 'circle')}" class="w-4 h-4"></i></span><span class="truncate text-xs">${esc(m.title)}</span></a>`;
+                        }
+                    });
+                }
+                container.innerHTML = html;
+                refreshIcons();
+            } catch (err) {
+                container.innerHTML = '<p class="px-3 py-4 text-xs text-slate-400">Menus could not be loaded.</p>';
+            }
+        }
+        document.getElementById('sidebar-nav-container').addEventListener('click', e => {
+            const btn = e.target.closest('[data-menu-toggle]');
+            if (!btn) return;
+            const id = btn.dataset.menuToggle;
+            const open = document.getElementById(`${id}-submenu`).classList.toggle('hidden') === false;
+            btn.setAttribute('aria-expanded', String(open));
+            document.getElementById(`${id}-arrow`)?.classList.toggle('rotate-90', open);
+        });
+
+        // ---------------- State ----------------
+        const PAGE_SIZE = 25;
+        const STATUSES = {
+            expiring_soon: { title: 'Ending soon', sub: 'Warranty ends within the next 30 days. A good moment to call about a renewal or an upgrade.', sort: ['warranty_end_date', 'asc'] },
+            active: { title: 'Covered', sub: 'Still under warranty. Repairs are covered.', sort: ['warranty_end_date', 'asc'] },
+            expired: { title: 'Ended', sub: 'Warranty is over. Repairs are paid, newest first.', sort: ['warranty_end_date', 'desc'] },
+            not_started: { title: 'Not started yet', sub: 'The start date is in the future.', sort: ['warranty_start_date', 'asc'] },
+            unknown: { title: 'Dates missing', sub: 'Start or end date was not recorded, so coverage cannot be checked. Add the dates.', sort: ['id', 'desc'] },
+            all: { title: 'All warranties', sub: 'Every warranty record, ending soonest first.', sort: ['warranty_end_date', 'asc'] },
+        };
+        const state = { status: 'expiring_soon', q: '', page: 1, requestSeq: 0, rows: [], openId: null, detail: null, mode: 'view', lastFocus: null, refDate: null };
+
+        function readStateFromUrl() {
+            const p = new URLSearchParams(window.location.search);
+            if (STATUSES[p.get('status')]) state.status = p.get('status');
+            state.q = (p.get('q') || '').slice(0, 100);
+            state.page = Math.max(1, parseInt(p.get('page') || '1', 10) || 1);
+            if (state.q && !p.get('status')) state.status = 'all';
+        }
+        function syncControls() {
+            document.getElementById('search-input').value = state.q;
+            document.querySelectorAll('[data-status]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.status === state.status)));
+            const s = STATUSES[state.status];
+            document.getElementById('results-heading').textContent = state.q ? `Results for “${state.q}”` : s.title;
+            document.getElementById('results-sub').textContent = state.q ? (state.status === 'all' ? 'Searching every warranty.' : `Only ${s.title.toLowerCase()} warranties.`) : s.sub;
+        }
+
+        // ---------------- Rows ----------------
+        const STATUS_TAG = { 'Active': 'tag-good', 'Expiring Soon': 'tag-warn', 'Expired': 'tag-bad', 'Not Started': 'tag-plain', 'Unknown': 'tag-plain' };
+        function coverLine(start, end, status) {
+            const s = start ? new Date(String(start).slice(0, 10) + 'T00:00:00') : null;
+            const e = end ? new Date(String(end).slice(0, 10) + 'T00:00:00') : null;
+            const today = state.refDate ? new Date(state.refDate + 'T00:00:00') : new Date();
+            if (!s || !e || isNaN(s) || isNaN(e) || e <= s) return '<div class="cover is-unknown" role="img" aria-label="Warranty dates missing"></div>';
+            const total = e - s;
+            const pos = Math.max(0, Math.min(1, (today - s) / total)) * 100;
+            const color = status === 'Expired' ? 'var(--bad)' : status === 'Expiring Soon' ? 'var(--warn)' : 'var(--good)';
+            return `<div class="cover" role="img" aria-label="Covered ${esc(dateLabel(start))} to ${esc(dateLabel(end))}"><span class="used" style="width:${pos.toFixed(1)}%;background:${color};opacity:.55"></span>${today >= s && today <= e ? `<span class="today" style="left:calc(${pos.toFixed(1)}% - 1px)" title="Today"></span>` : ''}</div>`;
+        }
+        function daysText(rec) {
+            const st = rec.warranty_status;
+            const d = Number(rec.days_remaining);
+            if (st === 'Unknown' || !isNum(rec.days_remaining)) return { big: 'Dates missing', color: 'var(--ink-soft)' };
+            if (st === 'Expired') return { big: `Ended ${fmt(Math.abs(d))} days ago`, color: 'var(--bad)' };
+            if (st === 'Not Started') return { big: `Starts ${dateLabel(rec.warranty_start_date)}`, color: 'var(--ink)' };
+            return { big: `${fmt(d)} days left`, color: st === 'Expiring Soon' ? 'var(--warn)' : 'var(--good)' };
+        }
+        function renderRows(records) {
+            state.rows = records;
+            document.getElementById('rows').innerHTML = records.map(rec => {
+                const product = String(rec.product_name || '').trim() || 'Unknown product';
+                const customer = String(rec.customer_name || '').trim() || 'Unknown customer';
+                const dt = daysText(rec);
+                return `<div class="row">
+                    <button type="button" class="row-main" data-record-id="${esc(rec.id)}">
+                        <span class="min-w-0"><span class="block text-[13.5px] font-bold leading-snug truncate" title="${esc(product)}">${esc(product)}</span>
+                            <span class="block text-[11.5px] text-[var(--muted)] truncate">${esc(customer)}${rec.serial_number ? `, serial ${esc(rec.serial_number)}` : ''}</span></span>
+                        <span>${coverLine(rec.warranty_start_date, rec.warranty_end_date, rec.warranty_status)}
+                            <span class="mt-1.5 flex justify-between text-[11px] text-[var(--muted)] num"><span>${esc(dateLabel(rec.warranty_start_date) || 'Start unknown')}</span><span>${esc(dateLabel(rec.warranty_end_date) || 'End unknown')}</span></span></span>
+                        <span><span class="block md:text-right text-[13.5px] font-extrabold num" style="color:${dt.color}">${esc(dt.big)}</span>
+                            <span class="block md:text-right mt-0.5"><span class="tag ${STATUS_TAG[rec.warranty_status] || 'tag-plain'}">${esc(rec.warranty_status || 'Unknown')}</span></span></span>
+                    </button>
+                    <span>${callLink(rec.dial_phone, rec.has_valid_phone, customer)}</span>
+                </div>`;
+            }).join('');
+            refreshIcons();
+        }
+        function renderPager(pg) {
+            const total = Number(pg.total_records) || 0, page = Number(pg.page) || 1, pages = Number(pg.total_pages) || 1;
+            if (!total) return '';
+            let html = `<div class="flex flex-wrap items-center justify-between gap-2"><p class="text-[12px] text-[var(--muted)] num">${esc(fmt(total))} warranties, page ${esc(page)} of ${esc(pages)}</p>`;
+            if (pages > 1) {
+                const start = Math.max(1, Math.min(page - 2, pages - 4)), end = Math.min(pages, start + 4);
+                const button = (p, label, current) => `<button type="button" data-page="${esc(p)}" class="btn !px-2.5 !py-1 ${current ? '!bg-[var(--ink)] !text-white !border-[var(--ink)]' : ''}"${current ? ' aria-current="page"' : ''}>${esc(label)}</button>`;
+                html += '<nav class="flex items-center gap-1" aria-label="Pages">';
+                if (page > 1) html += button(page - 1, 'Previous', false);
+                for (let p = start; p <= end; p++) html += button(p, String(p), p === page);
+                if (page < pages) html += button(page + 1, 'Next', false);
+                html += '</nav>';
+            }
+            return html + '</div>';
+        }
+        function renderSummary(s) {
+            ['expiring_soon', 'active', 'expired', 'not_started', 'unknown'].forEach(k => { document.querySelector(`[data-count="${k}"]`).textContent = fmt(s[k]); });
+            document.querySelector('[data-count="all"]').textContent = fmt(s.total_records);
+            if (s.reference_date) state.refDate = s.reference_date;
+            if (s.counts_note) document.getElementById('counts-note').textContent = `Card counts represent warranty records, not unique customers. ${s.counts_note.startsWith('Counts represent') ? '' : s.counts_note}`.trim();
+            const ending = Number(s.expiring_soon) || 0;
+            document.getElementById('hero-sub').textContent = `${fmt(s.total_records)} warranties on record. ${ending ? `${fmt(ending)} end within 30 days.` : 'None end in the next 30 days.'} When a customer brings something back, type the serial number, invoice, phone or name.`;
+        }
+        function showState(kind, message) {
+            const box = document.getElementById('rows');
+            document.getElementById('results-pagination').innerHTML = '';
+            if (kind === 'loading') box.innerHTML = Array.from({ length: 5 }, () => '<div class="px-5 py-4 border-t border-[#f1f0eb]"><div class="skeleton h-4 w-1/2 mb-2"></div><div class="skeleton h-3 w-1/3"></div></div>').join('');
+            else if (kind === 'empty') box.innerHTML = `<div class="px-5 py-12 text-center"><p class="text-[14px] font-bold">${state.q ? 'No warranty matches that search.' : 'No warranties here.'}</p><p class="mt-1 text-[12.5px] text-[var(--ink-soft)]">${state.q ? 'Check the serial or invoice number, or try the customer’s phone.' : 'Pick another group above.'}</p>${IS_ADMIN ? '<button type="button" class="btn btn-primary mt-4" data-action="add"><i data-lucide="plus" class="w-3.5 h-3.5"></i>Add warranty</button>' : ''}</div>`;
+            else if (kind === 'error') box.innerHTML = `<div class="px-5 py-8 flex flex-wrap items-center justify-between gap-3 text-[13px]" style="color:var(--bad)"><span>${esc(message)}</span><button type="button" data-action="retry" class="btn">Try again</button></div>`;
+        }
+        async function loadReport() {
+            const seq = ++state.requestSeq;
+            const params = new URLSearchParams({ status: state.status, page: String(state.page) });
+            if (state.q) params.set('q', state.q);
+            history.replaceState(null, '', `${window.location.pathname}?${params.toString()}`);
+            const [sortBy, sortOrder] = STATUSES[state.status].sort;
+            params.set('sort_by', sortBy); params.set('sort_order', sortOrder); params.set('page_size', String(PAGE_SIZE));
+            showState('loading');
+            document.getElementById('refresh-icon').classList.add('animate-spin');
+            try {
+                const report = await apiFetch(`/api/customer-warranty?${params.toString()}`);
+                if (seq !== state.requestSeq) return;
+                renderSummary(report.summary || {});
+                const records = report.records || [];
+                if (!records.length && (report.pagination?.total_records || 0) > 0 && state.page > 1) { state.page = 1; return loadReport(); }
+                if (!records.length) showState('empty');
+                else {
+                    renderRows(records);
+                    document.getElementById('results-pagination').innerHTML = renderPager(report.pagination || {});
+                }
+            } catch (err) {
+                if (seq !== state.requestSeq) return;
+                showState('error', ReportUI.message(err, 'Warranties could not be loaded.'));
+            } finally {
+                if (seq === state.requestSeq) document.getElementById('refresh-icon').classList.remove('animate-spin');
+                refreshIcons();
+            }
+        }
+
+        // ---------------- Drawer: view and edit ----------------
+        function verdict(w) {
+            const st = w.status;
+            const d = Number(w.days_remaining);
+            if (st === 'Active') return { style: 'background:var(--good-soft);color:var(--good)', text: `Yes, covered. ${fmt(d)} days left, until ${dateLabel(w.end_date)}.` };
+            if (st === 'Expiring Soon') return { style: 'background:var(--warn-soft);color:var(--warn)', text: `Yes, but only ${fmt(d)} more days, until ${dateLabel(w.end_date)}.` };
+            if (st === 'Expired') return { style: 'background:var(--bad-soft);color:var(--bad)', text: `No. The warranty ended on ${dateLabel(w.end_date)}${isNum(w.days_remaining) ? `, ${fmt(Math.abs(d))} days ago` : ''}.` };
+            if (st === 'Not Started') return { style: 'background:var(--surface);color:var(--ink);border:1px solid var(--line)', text: `Not yet. Coverage starts on ${dateLabel(w.start_date)}.` };
+            return { style: 'background:var(--surface);color:var(--ink);border:1px solid var(--line)', text: 'Cannot tell. The warranty dates were not recorded.' };
+        }
+        function detailView(d) {
+            const w = d.warranty || {}, cust = d.customer || {}, prod = d.product || {}, sale = d.sale || {}, audit = d.audit || {};
+            const v = verdict(w);
+            const line = (label, value) => `<div class="flex justify-between gap-4 py-2 border-t border-[#f1f0eb] first:border-t-0"><dt class="text-[12px] text-[var(--ink-soft)]">${esc(label)}</dt><dd class="text-[12.5px] font-bold text-right">${esc(value || 'Not recorded')}</dd></div>`;
+            return `
+                <div class="rounded-2xl p-4 text-[14px] font-bold" style="${v.style}">${esc(v.text)}</div>
+                <section class="panel p-4"><h4 class="text-[13.5px] font-extrabold mb-3">Coverage</h4>${coverLine(w.start_date, w.end_date, w.status)}
+                    <div class="mt-1.5 flex justify-between text-[11.5px] text-[var(--muted)] num"><span>${esc(dateLabel(w.start_date) || 'Start unknown')}</span><span>${esc(dateLabel(w.end_date) || 'End unknown')}</span></div>
+                    <dl class="mt-3">${line('Serial number', w.serial_number)}${line('Warranty from', w.source)}${line('Invoice', sale.sales_id ? `${sale.sales_id}, ${dateLabel(sale.sales_date)}` : '')}${line('Invoice total', isNum(sale.invoice_total) ? money(sale.invoice_total) : '')}${line('Category', prod.category)}</dl>
+                    ${w.notes ? `<p class="mt-2 text-[12.5px] text-[var(--ink-soft)] whitespace-pre-line">${esc(w.notes)}</p>` : ''}
+                </section>
+                <section class="panel p-4 space-y-1.5 text-[12.5px]">
+                    <div class="flex items-center justify-between gap-2"><span class="font-bold">${esc(cust.name || 'Unknown customer')}</span>${callLink(cust.dial_phone, cust.has_valid_phone, cust.name)}</div>
+                    <p class="text-[var(--ink-soft)] num">${esc(cust.phone || 'No phone')}${cust.contact_person ? `, ${esc(cust.contact_person)}` : ''}</p>
+                    <p class="text-[var(--ink-soft)]">${esc(cust.address || '')}</p>
+                </section>
+                <div class="flex items-center justify-between gap-2">
+                    <p class="text-[11px] text-[var(--muted)]">${audit.updated_by_username ? `Last changed by ${esc(audit.updated_by_username)}, ${esc(dateLabel(audit.updated_at))}` : ''}</p>
+                    ${IS_ADMIN ? '<button type="button" class="btn" data-action="edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i>Edit</button>' : ''}
+                </div>`;
+        }
+        function formView(d) {
+            const w = (d && d.warranty) || {}, cust = (d && d.customer) || {}, prod = (d && d.product) || {}, sale = (d && d.sale) || {};
+            const isEdit = !!(d && d.id);
+            const today = state.refDate || new Date().toISOString().slice(0, 10);
+            return `<form id="warranty-form" class="panel p-4 space-y-3" novalidate>
+                <p class="text-[12.5px] text-[var(--ink-soft)]">${isEdit ? 'Change the dates, serial or notes.' : 'Link the warranty to the customer, invoice and product it came with. Use the IDs from the invoice.'}</p>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <label class="block"><span class="text-[12.5px] font-bold">Customer ID</span><input name="customer_id" required maxlength="20" class="field mt-1" placeholder="CS00000034" value="${esc(cust.id || '')}"${isEdit ? ' readonly' : ''}></label>
+                    <label class="block"><span class="text-[12.5px] font-bold">Invoice</span><input name="sales_id" required maxlength="30" class="field mt-1" placeholder="INV…" value="${esc(sale.sales_id || '')}"${isEdit ? ' readonly' : ''}></label>
+                    <label class="block"><span class="text-[12.5px] font-bold">Product ID</span><input name="product_id" required maxlength="20" class="field mt-1" placeholder="PD…" value="${esc(prod.id || '')}"${isEdit ? ' readonly' : ''}></label>
+                </div>
+                <label class="block"><span class="text-[12.5px] font-bold">Serial number</span><input name="serial_number" maxlength="100" class="field mt-1" value="${esc(w.serial_number || '')}"></label>
+                <div class="grid grid-cols-2 gap-3">
+                    <label class="block"><span class="text-[12.5px] font-bold">Starts</span><input name="warranty_start_date" type="date" class="field mt-1" value="${esc(w.start_date || (isEdit ? '' : today))}"></label>
+                    <label class="block"><span class="text-[12.5px] font-bold">Ends</span><input name="warranty_end_date" type="date" class="field mt-1" value="${esc(w.end_date || '')}"></label>
+                </div>
+                <div class="flex flex-wrap gap-2" role="group" aria-label="Quick length">${[3, 6, 12, 24].map(m => `<button type="button" class="btn !py-1" data-months="${m}">${m} months</button>`).join('')}</div>
+                <label class="block"><span class="text-[12.5px] font-bold">Warranty from</span><input name="warranty_source" maxlength="100" class="field mt-1" placeholder="e.g. Brand 1 year, Dealer 6 months" value="${esc(w.source || '')}"></label>
+                <label class="block"><span class="text-[12.5px] font-bold">Notes</span><textarea name="notes" rows="2" maxlength="1000" class="field mt-1">${esc(w.notes || '')}</textarea></label>
+                <p id="form-error" class="hidden text-[12.5px] font-semibold" style="color:var(--bad)" role="alert"></p>
+                <div class="flex justify-end gap-2"><button type="button" class="btn" data-action="cancel">Cancel</button><button type="submit" class="btn btn-primary">${isEdit ? 'Save changes' : 'Add warranty'}</button></div>
+            </form>`;
+        }
+        function renderDrawer() {
+            const d = state.detail;
+            const body = document.getElementById('drawer-body');
+            if (state.mode === 'new') {
+                document.getElementById('drawer-title').textContent = 'Add warranty';
+                document.getElementById('drawer-sub').textContent = '';
+                body.innerHTML = formView(null);
+            } else {
+                document.getElementById('drawer-title').textContent = String((d.product || {}).name || '').trim() || 'Warranty';
+                document.getElementById('drawer-sub').textContent = `${(d.customer || {}).name || ''}`;
+                body.innerHTML = state.mode === 'edit' ? formView(d) : detailView(d);
+            }
+            refreshIcons();
+        }
+        function openShell() {
+            state.lastFocus = document.activeElement;
+            document.getElementById('drawer-back').hidden = false;
+            const drawer = document.getElementById('drawer');
+            drawer.classList.add('open'); drawer.setAttribute('aria-hidden', 'false');
+            document.getElementById('drawer-close').focus();
+        }
+        async function openDetail(id) {
+            state.openId = id; state.mode = 'view'; state.detail = null;
+            openShell();
+            document.getElementById('drawer-title').textContent = 'Loading…';
+            document.getElementById('drawer-sub').textContent = '';
+            document.getElementById('drawer-body').innerHTML = '<div class="skeleton h-14 w-full"></div><div class="skeleton h-40 w-full"></div><div class="skeleton h-24 w-full"></div>';
+            try {
+                const res = await apiFetch(`/api/customer-warranty/${encodeURIComponent(id)}`);
+                if (state.openId !== id) return;
+                state.detail = res.data || res;
+                renderDrawer();
+            } catch (err) {
+                if (state.openId === id) ReportUI.error('drawer-body', ReportUI.message(err, 'This warranty could not be loaded.'), () => openDetail(id));
+            }
+        }
+        function openNew() { state.openId = 'new'; state.mode = 'new'; state.detail = null; openShell(); renderDrawer(); }
+        function closeDrawer() {
+            state.openId = null; state.mode = 'view';
+            document.getElementById('drawer-back').hidden = true;
+            const drawer = document.getElementById('drawer');
+            drawer.classList.remove('open'); drawer.setAttribute('aria-hidden', 'true');
+            if (state.lastFocus && document.contains(state.lastFocus)) state.lastFocus.focus();
+        }
+        async function saveForm(form) {
+            const data = Object.fromEntries(new FormData(form).entries());
+            Object.keys(data).forEach(k => { data[k] = String(data[k] || '').trim() || null; });
+            const errorEl = document.getElementById('form-error');
+            const fail = msg => { errorEl.textContent = msg; errorEl.classList.remove('hidden'); };
+            if (!data.customer_id || !data.sales_id || !data.product_id) return fail('Customer ID, invoice and product ID are needed.');
+            if (data.warranty_start_date && data.warranty_end_date && data.warranty_end_date < data.warranty_start_date) return fail('The end date must be after the start date.');
+            data.warranty_source = data.warranty_source || 'Admin entry';
+            const isEdit = state.mode === 'edit';
+            const submit = form.querySelector('[type="submit"]');
+            submit.disabled = true;
+            try {
+                const url = isEdit ? `/api/customer-warranty/${encodeURIComponent(state.detail.id)}` : '/api/customer-warranty';
+                const res = await apiFetch(url, { method: isEdit ? 'PUT' : 'POST', body: JSON.stringify(data) });
+                toast(isEdit ? 'Warranty updated.' : 'Warranty added.');
+                const newId = (res.data && res.data.id) || (isEdit ? state.detail.id : null);
+                loadReport();
+                if (newId) openDetail(newId); else closeDrawer();
+            } catch (err) {
+                fail(ReportUI.message(err, 'The warranty could not be saved.'));
+            } finally {
+                submit.disabled = false;
+            }
+        }
+        function addMonths(iso, months) {
+            const d = new Date(iso + 'T00:00:00');
+            d.setMonth(d.getMonth() + months);
+            d.setDate(d.getDate() - 1);
+            return d.toISOString().slice(0, 10);
+        }
+
+        // ---------------- Events ----------------
+        document.querySelectorAll('[data-status]').forEach(b => b.addEventListener('click', () => { state.status = b.dataset.status; state.page = 1; syncControls(); loadReport(); }));
+        const search = document.getElementById('search-input');
+        const runSearch = () => {
+            state.q = search.value.trim().slice(0, 100); state.page = 1;
+            if (state.q) state.status = 'all';
+            syncControls(); loadReport();
+        };
+        const debounced = debounce(runSearch, 350);
+        search.addEventListener('input', debounced);
+        search.addEventListener('keydown', e => { if (e.key === 'Enter') { debounced.cancel(); runSearch(); } });
+        document.getElementById('refresh-button').addEventListener('click', loadReport);
+        if (IS_ADMIN) {
+            const add = document.getElementById('add-button');
+            add.classList.remove('hidden');
+            add.addEventListener('click', openNew);
+        }
+        document.getElementById('results-region').addEventListener('click', e => {
+            const pageButton = e.target.closest('button[data-page]');
+            if (pageButton) { state.page = Number(pageButton.dataset.page) || 1; loadReport(); document.getElementById('results-heading').scrollIntoView({ block: 'start' }); return; }
+            if (e.target.closest('[data-action="retry"]')) { loadReport(); return; }
+            if (e.target.closest('[data-action="add"]') && IS_ADMIN) { openNew(); return; }
+            const row = e.target.closest('[data-record-id]');
+            if (row) openDetail(row.dataset.recordId);
+        });
+        const drawerBody = document.getElementById('drawer-body');
+        drawerBody.addEventListener('click', e => {
+            if (e.target.closest('[data-action="edit"]') && IS_ADMIN && state.detail) { state.mode = 'edit'; renderDrawer(); return; }
+            if (e.target.closest('[data-action="cancel"]')) { if (state.mode === 'new') closeDrawer(); else { state.mode = 'view'; renderDrawer(); } return; }
+            const len = e.target.closest('[data-months]');
+            if (len) {
+                const form = document.getElementById('warranty-form');
+                const start = form.elements.warranty_start_date.value || state.refDate || new Date().toISOString().slice(0, 10);
+                form.elements.warranty_start_date.value = start;
+                form.elements.warranty_end_date.value = addMonths(start, Number(len.dataset.months));
+            }
+        });
+        drawerBody.addEventListener('submit', e => { if (e.target.id === 'warranty-form') { e.preventDefault(); saveForm(e.target); } });
+        document.getElementById('drawer-close').addEventListener('click', closeDrawer);
+        document.getElementById('drawer-back').addEventListener('click', closeDrawer);
+        document.addEventListener('keydown', e => { if (e.key === 'Escape' && state.openId) closeDrawer(); });
+        window.addEventListener('resize', debounce(applySidebarState, 150));
+
+        applySidebarState();
+        refreshIcons();
+        loadSidebarMenus();
+        readStateFromUrl();
+        syncControls();
+        loadReport();
+    </script>
+    <script src="/static/ai_assistant.js?v=8"></script>
+</body>
+</html>

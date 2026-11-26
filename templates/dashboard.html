@@ -8,30 +8,123 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Bengali:wght@400;600&display=swap" rel="stylesheet">
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
-        body { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+        :root {
+            --ink: #0f172a;
+            --ink-soft: #475569;
+            --muted: #94a3b8;
+            --paper: #f6f5f1;
+            --surface: #ffffff;
+            --line: #e7e5df;
+            --accent: #2f5bea;
+            --accent-soft: #eef2ff;
+            --good: #0f8a5f;
+            --good-soft: #e8f6ef;
+            --warn: #b45309;
+            --warn-soft: #fdf3e3;
+            --bad: #c2413a;
+            --bad-soft: #fdecea;
+            --radius-lg: 20px;
+            --radius-md: 14px;
+            --ease: cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        body { font-family: 'Plus Jakarta Sans', 'Noto Sans Bengali', system-ui, sans-serif; background: var(--paper); color: var(--ink); }
+        :lang(bn) { font-family: 'Noto Sans Bengali', 'Plus Jakarta Sans', sans-serif; line-height: 1.7; }
+        .num { font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+        .eyebrow { font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+        .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+        .panel-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 20px 22px 14px; }
+        .panel-title { font-size: 15px; font-weight: 800; color: var(--ink); letter-spacing: -0.01em; }
+        .panel-sub { font-size: 12px; color: var(--ink-soft); margin-top: 2px; }
+        .link-arrow { font-size: 12px; font-weight: 700; color: var(--accent); white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; border-radius: 8px; padding: 4px 6px; transition: background .2s var(--ease); }
+        .link-arrow:hover { background: var(--accent-soft); }
+        .link-arrow:focus-visible, .btn:focus-visible, .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+        .btn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; border-radius: 12px; padding: 8px 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); transition: transform .15s var(--ease), background .2s; }
+        .btn:hover { background: #f1f0eb; }
+        .btn:active { transform: scale(0.97); }
+        .btn:disabled { opacity: .6; cursor: progress; }
+        .chip { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 5px 11px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-soft); transition: all .2s var(--ease); cursor: pointer; }
+        .chip[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+        .chip .count { font-size: 10.5px; padding: 1px 7px; border-radius: 999px; background: rgba(15,23,42,.07); }
+        .chip[aria-pressed="true"] .count { background: rgba(255,255,255,.18); }
+
+        /* Hero */
+        .hero { position: relative; overflow: hidden; background: var(--ink); color: #fff; border-radius: 24px; }
+        .hero::before { content: ''; position: absolute; inset: 0; background:
+            radial-gradient(600px 240px at 92% -20%, rgba(47,91,234,.55), transparent 70%),
+            radial-gradient(420px 200px at 70% 120%, rgba(15,138,95,.35), transparent 70%); pointer-events: none; }
+        .hero::after { content: ''; position: absolute; inset: 0; opacity: .07; pointer-events: none;
+            background-image: radial-gradient(rgba(255,255,255,.9) 1px, transparent 1px); background-size: 18px 18px; }
+        .hero-stat { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 16px; padding: 14px 16px; backdrop-filter: blur(6px); }
+
+        /* KPI */
+        .kpi { position: relative; padding: 18px 20px 16px; transition: transform .25s var(--ease), box-shadow .25s var(--ease); }
+        .kpi:hover { transform: translateY(-2px); box-shadow: 0 10px 30px -18px rgba(15,23,42,.35); }
+        .kpi .bar { position: absolute; left: 20px; right: 20px; top: 0; height: 3px; border-radius: 0 0 3px 3px; }
+        .kpi-value { font-size: clamp(22px, 1.4rem + 0.6vw, 30px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
+
+        /* Rank lists */
+        .rank-row { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 12px; padding: 11px 22px; transition: background .15s; }
+        .rank-row:hover { background: #faf9f6; }
+        .rank-badge { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-size: 11px; font-weight: 800; background: #f1f0eb; color: var(--ink-soft); }
+        .rank-row:first-child .rank-badge { background: var(--ink); color: #fff; }
+        .share-track { height: 4px; border-radius: 4px; background: #f1f0eb; margin-top: 6px; overflow: hidden; }
+        .share-fill { height: 100%; border-radius: 4px; transform-origin: left; animation: grow .8s var(--ease) both; }
+        @keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+        /* Table */
+        .data-table th { position: sticky; top: 0; background: #faf9f6; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 10px 22px; text-align: left; border-bottom: 1px solid var(--line); z-index: 1; }
+        .data-table td { padding: 12px 22px; border-bottom: 1px solid #f1f0eb; font-size: 13px; }
+        .data-table tbody tr { transition: background .15s; }
+        .data-table tbody tr:hover { background: #faf9f6; }
+        .status { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 3px 9px; }
+        .status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+        /* Alerts */
+        .alert-row { display: grid; grid-template-columns: 34px 1fr auto; gap: 12px; align-items: start; padding: 12px 22px; border-top: 1px solid #f1f0eb; }
+        .alert-icon { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; }
+
+        /* States */
+        .skeleton { position: relative; overflow: hidden; background: #ebe9e3; border-radius: 8px; color: transparent !important; }
+        .skeleton::after { content:''; position:absolute; inset:0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent); animation: shimmer 1.4s infinite; }
+        @keyframes shimmer { 100% { transform: translateX(100%); } }
+        .reveal { animation: reveal .5s var(--ease) both; }
+        @keyframes reveal { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+        /* Sidebar (unchanged behaviour) */
         .sidebar-scroll::-webkit-scrollbar { width: 4px; }
-        .sidebar-scroll::-webkit-scrollbar-track { background: transparent; }
         .sidebar-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 4px; }
         .sidebar-nav-item { transition: all 0.15s ease; }
         .sidebar-nav-item:hover { background: rgba(255,255,255,0.08); }
         .sidebar-nav-item.active { background: rgba(59, 130, 246, 0.25); border-right: 3px solid #3b82f6; }
-        .skeleton { position: relative; overflow: hidden; background: #e2e8f0; border-radius: 0.5rem; }
-        .skeleton::after { content:''; position:absolute; inset:0; transform: translateX(-100%); background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.7) 50%, rgba(255,255,255,0) 100%); animation: shimmer 1.4s infinite; }
-        @keyframes shimmer { 100% { transform: translateX(100%); } }
-        @keyframes fadeUp { from { opacity:0; transform: translateY(6px);} to { opacity:1; transform:none;} }
-        .fade-up { animation: fadeUp 0.35s ease both; }
         @media (max-width: 1023px) {
             .sidebar-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 40; display: none; }
             .sidebar-overlay.active { display: block; }
         }
+        @media (max-width: 767px) {
+            .data-table thead { display: none; }
+            .data-table tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 12px 16px; border-bottom: 1px solid #f1f0eb; }
+            .data-table td { padding: 0; border: 0; }
+            .data-table td.c-date { grid-column: 1; font-size: 11.5px; }
+            .data-table td.c-inv { grid-column: 1; font-size: 11.5px; }
+            .data-table td.c-cust { grid-column: 1; grid-row: 1; }
+            .data-table td.c-amt { grid-column: 2; grid-row: 1; }
+            .data-table td.c-status { grid-column: 2; grid-row: 2 / span 2; align-self: end; text-align: right; }
+            .rank-row, .alert-row { padding-left: 16px; padding-right: 16px; }
+            .alert-row { grid-template-columns: 34px 1fr; }
+            .alert-row > :last-child { grid-column: 2; text-align: left; }
+            .panel-head { padding: 16px 16px 12px; }
+        }
     </style>
+    <script src="/static/report_state.js?v=1"></script>
 </head>
-<body class="bg-slate-100 text-slate-800 min-h-screen antialiased">
+<body class="min-h-screen antialiased">
 
     <!-- ===== SIDEBAR ===== -->
-    <aside id="sidebar" class="fixed top-0 left-0 z-50 h-screen w-64 bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white flex flex-col transition-all duration-300 ease-in-out -translate-x-full lg:translate-x-0 shadow-2xl">
+    <aside id="sidebar" class="fixed top-0 left-0 z-50 h-screen w-64 bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white flex flex-col transition-all duration-300 ease-in-out -translate-x-full lg:translate-x-0 shadow-2xl" aria-label="Main navigation">
         <div class="h-16 flex items-center justify-between px-5 border-b border-white/10 shrink-0">
             <div class="flex items-center gap-3 overflow-hidden">
                 <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-500 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/25 shrink-0">
@@ -55,10 +148,10 @@
         <div class="p-3 border-t border-white/10 shrink-0 space-y-2">
             <div class="flex items-center justify-between text-[11px] text-slate-400 px-1">
                 <div class="flex items-center gap-1.5">
-                    <span id="sidebar-db-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                    <span id="db-status-badge">Database Live</span>
+                    <span id="sidebar-db-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+                    <span id="db-status-badge">Checking database…</span>
                 </div>
-                <span class="text-[10px] text-slate-500 font-mono">v2.1</span>
+                <span class="text-[10px] text-slate-500 font-mono">v2.2</span>
             </div>
             <a href="/logout" class="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-xl bg-white/5 hover:bg-rose-600/80 text-slate-300 hover:text-white transition text-xs font-semibold border border-white/10">
                 <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
@@ -70,27 +163,21 @@
 
     <!-- ===== MAIN ===== -->
     <div id="main-content" class="transition-all duration-300 ease-in-out lg:ml-64 min-h-screen flex flex-col">
-        <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
-            <div class="px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-                <div class="flex items-center gap-3">
-                    <button onclick="toggleSidebar()" class="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 transition flex items-center justify-center" aria-label="Toggle menu">
-                        <i data-lucide="menu" class="w-5 h-5"></i>
-                    </button>
-                    <nav class="hidden sm:flex items-center gap-2 text-xs text-slate-500">
+        <header class="sticky top-0 z-30 backdrop-blur bg-[rgba(246,245,241,.85)] border-b border-[var(--line)]">
+            <div class="px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <button onclick="toggleSidebar()" class="btn !p-2" aria-label="Toggle menu"><i data-lucide="menu" class="w-5 h-5"></i></button>
+                    <nav class="hidden sm:flex items-center gap-2 text-xs text-[var(--ink-soft)]" aria-label="Breadcrumb">
                         <span>Application</span>
-                        <i data-lucide="chevron-right" class="w-3 h-3 text-slate-300"></i>
-                        <span class="font-semibold text-slate-800">Executive Overview</span>
+                        <i data-lucide="chevron-right" class="w-3 h-3 text-[var(--muted)]"></i>
+                        <span class="font-bold text-[var(--ink)]">Executive Overview</span>
                     </nav>
                 </div>
-                <div class="flex items-center gap-2.5">
-                    <span id="load-time-badge" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        <i data-lucide="zap" class="w-3.5 h-3.5"></i><span id="load-time-text">Fast load</span>
+                <div class="flex items-center gap-2">
+                    <span id="load-state" class="hidden sm:inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-[var(--ink-soft)]">
+                        <span id="load-dot" class="w-2 h-2 rounded-full bg-slate-400"></span><span id="load-time-text">Loading…</span>
                     </span>
-                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                        Live
-                    </span>
-                    <button id="refresh-btn" onclick="loadDashboardOverview(true)" class="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 transition text-xs font-semibold flex items-center gap-1.5">
+                    <button id="refresh-btn" type="button" class="btn">
                         <i id="refresh-icon" data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
                         <span class="hidden sm:inline">Refresh</span>
                     </button>
@@ -98,157 +185,140 @@
             </div>
         </header>
 
-        <main class="flex-1 p-4 sm:p-6 lg:p-8 space-y-6 max-w-[1600px] w-full mx-auto">
-            <div id="error-banner" class="hidden bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium rounded-2xl px-4 py-3 flex items-center gap-2"></div>
+        <main class="flex-1 px-4 sm:px-6 lg:px-8 py-6 space-y-5 max-w-[1480px] w-full mx-auto">
+            <div id="error-banner" role="alert" class="hidden items-center justify-between gap-3 rounded-2xl px-4 py-3 text-[13px] font-semibold" style="background:var(--bad-soft);color:var(--bad);border:1px solid #f5c9c5"></div>
 
-            <!-- Page Title -->
-            <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4 fade-up">
-                <div class="flex items-center gap-4">
-                    <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 shrink-0">
-                        <i data-lucide="layout-dashboard" class="w-6 h-6"></i>
-                    </div>
+            <!-- HERO -->
+            <section class="hero p-6 sm:p-8 reveal" aria-labelledby="hero-heading">
+                <div class="relative z-10 grid grid-cols-1 xl:grid-cols-[1.2fr_1fr] gap-6 items-end">
                     <div>
-                        <div class="flex items-center gap-2 flex-wrap">
-                            <span class="text-[11px] font-bold uppercase tracking-wider text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-100">Executive Summary</span>
-                            <h2 class="text-xl font-extrabold text-slate-900">Printer Analytics &amp; Sales Control Center</h2>
+                        <p class="text-[11px] font-bold tracking-[0.14em] uppercase text-blue-200/90" id="hero-date">Executive overview</p>
+                        <h2 id="hero-heading" class="mt-2 text-[28px] sm:text-[34px] leading-[1.1] font-extrabold tracking-tight"><span id="hero-greeting">Good day</span>.<br><span class="text-white/60 font-semibold">Here is how the business stands.</span></h2>
+                        <p class="mt-3 text-[13px] text-white/60 max-w-md">Revenue, stock and customer signals from all branches, refreshed live from the database.</p>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="hero-stat">
+                            <p class="text-[10.5px] font-bold tracking-[0.12em] uppercase text-white/50">Latest day</p>
+                            <p class="num mt-1 text-[22px] font-extrabold" data-skel id="banner-day-rev">৳0.00 Lakh</p>
+                            <p class="num text-[12px] text-emerald-300 font-semibold" data-skel id="banner-day-invoices">00 invoices</p>
                         </div>
-                        <p class="text-xs text-slate-500 mt-1">Total revenue, inventory valuation, recent orders, and top products and clients at a glance.</p>
+                        <div class="hero-stat">
+                            <p class="text-[10.5px] font-bold tracking-[0.12em] uppercase text-white/50">Models in stock</p>
+                            <p class="num mt-1 text-[22px] font-extrabold" data-skel id="banner-stocked-count">000</p>
+                            <p class="text-[12px] text-white/50 font-semibold">ready in warehouse</p>
+                        </div>
                     </div>
                 </div>
-                <div class="grid grid-cols-2 gap-3 shrink-0 bg-slate-50 border border-slate-200 rounded-2xl p-4">
-                    <div class="pr-4 border-r border-slate-200">
-                        <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Latest Day Orders</p>
-                        <h4 class="text-lg font-extrabold text-slate-900 mt-0.5" id="banner-day-invoices">—</h4>
-                        <p class="text-[11px] text-emerald-600 font-semibold" id="banner-day-rev">—</p>
-                    </div>
-                    <div class="pl-1">
-                        <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Stocked Items</p>
-                        <h4 class="text-lg font-extrabold text-slate-900 mt-0.5" id="banner-stocked-count">—</h4>
-                        <p class="text-[11px] text-slate-400 font-medium">Ready in warehouse</p>
-                    </div>
-                </div>
-            </div>
-
-            <!-- KPI Cards -->
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 fade-up">
-                <div class="bg-white p-5 rounded-2xl border border-slate-200/80 border-l-4 border-l-blue-500 shadow-sm">
-                    <div class="flex items-center justify-between"><p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total Revenue</p><i data-lucide="banknote" class="w-4 h-4 text-blue-500 shrink-0"></i></div>
-                    <h3 id="kpi-total-revenue" class="text-xl font-extrabold text-slate-900 mt-2 truncate" title="">—</h3>
-                    <p class="text-[11px] text-slate-400 mt-1"><span id="kpi-avg-order" class="text-emerald-600 font-semibold">—</span> <span>avg ticket</span></p>
-                </div>
-                <div class="bg-white p-5 rounded-2xl border border-slate-200/80 border-l-4 border-l-indigo-500 shadow-sm">
-                    <div class="flex items-center justify-between"><p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Invoices</p><i data-lucide="receipt" class="w-4 h-4 text-indigo-500 shrink-0"></i></div>
-                    <h3 id="kpi-total-invoices" class="text-xl font-extrabold text-slate-900 mt-2">—</h3>
-                    <p class="text-[11px] text-slate-400 mt-1">Completed across all branches</p>
-                </div>
-                <div class="bg-white p-5 rounded-2xl border border-slate-200/80 border-l-4 border-l-emerald-500 shadow-sm">
-                    <div class="flex items-center justify-between"><p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Inventory Value</p><i data-lucide="boxes" class="w-4 h-4 text-emerald-500 shrink-0"></i></div>
-                    <h3 id="kpi-stock-value" class="text-xl font-extrabold text-slate-900 mt-2 truncate" title="">—</h3>
-                    <p class="text-[11px] text-slate-400 mt-1"><span id="kpi-stock-qty" class="text-emerald-600 font-semibold">—</span> <span>units in stock</span></p>
-                </div>
-                <div class="bg-white p-5 rounded-2xl border border-slate-200/80 border-l-4 border-l-amber-500 shadow-sm">
-                    <div class="flex items-center justify-between"><p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Client Accounts</p><i data-lucide="users" class="w-4 h-4 text-amber-500 shrink-0"></i></div>
-                    <h3 id="kpi-total-customers" class="text-xl font-extrabold text-slate-900 mt-2">—</h3>
-                    <p class="text-[11px] text-slate-400 mt-1"><span id="kpi-total-products" class="text-amber-600 font-semibold">—</span> <span>catalog SKUs</span></p>
-                </div>
-            </div>
-
-            <!-- Trend Chart -->
-            <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 fade-up">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
-                    <div>
-                        <h3 class="font-bold text-slate-900 flex items-center gap-2"><i data-lucide="trending-up" class="w-5 h-5 text-blue-600"></i><span>Revenue &amp; Orders — Last 12 Months</span></h3>
-                        <p class="text-xs text-slate-500 mt-0.5">Monthly performance, seasonal spikes and revenue volume</p>
-                    </div>
-                    <div class="flex items-center gap-2">
-                        <span class="px-2.5 py-1 bg-blue-50 text-blue-700 text-xs font-bold rounded-lg border border-blue-200">Monthly</span>
-                        <a href="/peak-period" class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold transition"><i data-lucide="flame" class="w-3.5 h-3.5 text-amber-400"></i><span>Peak Seasonality →</span></a>
-                    </div>
-                </div>
-                <div class="h-80 w-full pt-4 relative"><canvas id="monthlyTrendChart"></canvas></div>
             </section>
 
-            <!-- Top Products + Top Customers -->
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 fade-up">
-                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
-                    <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-                        <div class="flex items-center gap-2.5">
-                            <div class="w-8 h-8 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center"><i data-lucide="trophy" class="w-4 h-4"></i></div>
-                            <div><h3 class="font-bold text-slate-900 text-sm">Top 6 Products by Revenue</h3><p class="text-[11px] text-slate-400">Printers and consumables driving sales</p></div>
-                        </div>
-                        <a href="/peak-period" class="text-xs font-semibold text-blue-600 hover:text-blue-700 shrink-0">Full ranking →</a>
-                    </div>
-                    <div class="divide-y divide-slate-100" id="top-products-list">
-                        <div class="py-6"><div class="skeleton h-6 w-full mb-2"></div><div class="skeleton h-6 w-4/5"></div></div>
-                    </div>
-                </div>
-                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
-                    <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-                        <div class="flex items-center gap-2.5">
-                            <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center"><i data-lucide="building-2" class="w-4 h-4"></i></div>
-                            <div><h3 class="font-bold text-slate-900 text-sm">Top 6 Corporate Clients</h3><p class="text-[11px] text-slate-400">Key accounts by total purchases</p></div>
-                        </div>
-                        <a href="/menus/customer-affinity" class="text-xs font-semibold text-blue-600 hover:text-blue-700 shrink-0">Affinity →</a>
-                    </div>
-                    <div class="divide-y divide-slate-100" id="top-customers-list">
-                        <div class="py-6"><div class="skeleton h-6 w-full mb-2"></div><div class="skeleton h-6 w-4/5"></div></div>
-                    </div>
-                </div>
-            </div>
+            <!-- KPI -->
+            <section class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4" aria-label="Key figures">
+                <article class="panel kpi reveal" style="animation-delay:.05s">
+                    <span class="bar" style="background:var(--accent)"></span>
+                    <div class="flex items-center justify-between"><p class="eyebrow">Total revenue</p><i data-lucide="banknote" class="w-4 h-4 text-[var(--accent)]"></i></div>
+                    <p id="kpi-total-revenue" data-skel class="kpi-value num mt-3">৳00.00 Cr</p>
+                    <p class="text-[12px] text-[var(--ink-soft)] mt-1.5"><span id="kpi-avg-order" data-skel class="num font-bold text-[var(--ink)]">৳00,000</span> avg ticket</p>
+                </article>
+                <article class="panel kpi reveal" style="animation-delay:.1s">
+                    <span class="bar" style="background:#6d5ce7"></span>
+                    <div class="flex items-center justify-between"><p class="eyebrow">Invoices</p><i data-lucide="receipt" class="w-4 h-4" style="color:#6d5ce7"></i></div>
+                    <p id="kpi-total-invoices" data-skel class="kpi-value num mt-3">00,000</p>
+                    <p class="text-[12px] text-[var(--ink-soft)] mt-1.5">across all branches</p>
+                </article>
+                <article class="panel kpi reveal" style="animation-delay:.15s">
+                    <span class="bar" style="background:var(--good)"></span>
+                    <div class="flex items-center justify-between"><p class="eyebrow">Inventory value</p><i data-lucide="boxes" class="w-4 h-4 text-[var(--good)]"></i></div>
+                    <p id="kpi-stock-value" data-skel class="kpi-value num mt-3">৳0.00 Cr</p>
+                    <p class="text-[12px] text-[var(--ink-soft)] mt-1.5"><span id="kpi-stock-qty" data-skel class="num font-bold text-[var(--ink)]">000,000</span> units on hand</p>
+                </article>
+                <article class="panel kpi reveal" style="animation-delay:.2s">
+                    <span class="bar" style="background:var(--warn)"></span>
+                    <div class="flex items-center justify-between"><p class="eyebrow">Client accounts</p><i data-lucide="users" class="w-4 h-4 text-[var(--warn)]"></i></div>
+                    <p id="kpi-total-customers" data-skel class="kpi-value num mt-3">0,000</p>
+                    <p class="text-[12px] text-[var(--ink-soft)] mt-1.5"><span id="kpi-total-products" data-skel class="num font-bold text-[var(--ink)]">000</span> catalog SKUs</p>
+                </article>
+            </section>
 
-            <!-- Recent Invoices + Inventory -->
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 fade-up">
-                <section class="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-                    <div class="p-5 border-b border-slate-100 flex items-center justify-between gap-3">
-                        <div><h3 class="font-bold text-slate-900 flex items-center gap-2"><i data-lucide="clock" class="w-4 h-4 text-blue-600"></i><span>Recent Sales &amp; Invoices</span></h3><p class="text-xs text-slate-500 mt-0.5">Latest transactions across retail and corporate supply</p></div>
-                        <span class="text-xs font-semibold px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg shrink-0">Live feed</span>
+            <!-- TREND + ALERT SUMMARY (bento) -->
+            <section class="grid grid-cols-1 xl:grid-cols-3 gap-4">
+                <article class="panel xl:col-span-2 reveal" aria-labelledby="trend-title">
+                    <div class="panel-head">
+                        <div>
+                            <h3 id="trend-title" class="panel-title">Revenue &amp; orders, last 12 months</h3>
+                            <p class="panel-sub">Bars show revenue in crore taka, the line shows invoice count.</p>
+                        </div>
+                        <a href="/peak-period" class="link-arrow">Peak season <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i></a>
                     </div>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left text-xs sm:text-sm text-slate-600">
-                            <thead class="bg-slate-50 uppercase text-[11px] font-semibold text-slate-500 border-b border-slate-200/80 tracking-wider">
-                                <tr><th class="px-5 py-3.5">Invoice</th><th class="px-5 py-3.5">Date</th><th class="px-5 py-3.5">Customer</th><th class="px-5 py-3.5">Contact</th><th class="px-5 py-3.5 text-right">Net Sales</th><th class="px-5 py-3.5 text-center">Status</th></tr>
-                            </thead>
-                            <tbody id="recent-invoices-tbody" class="divide-y divide-slate-100">
-                                <tr><td colspan="6" class="px-5 py-8"><div class="skeleton h-6 w-full mb-2"></div><div class="skeleton h-6 w-4/5"></div></td></tr>
-                            </tbody>
-                        </table>
+                    <div class="px-4 sm:px-5 pb-5">
+                        <div id="trend-summary" class="flex flex-wrap gap-x-6 gap-y-2 px-1 pb-3 text-[12px] text-[var(--ink-soft)]"></div>
+                        <div class="h-72 relative" id="trend-wrap"><div class="skeleton absolute inset-0"></div><canvas id="monthlyTrendChart" aria-label="Monthly revenue and order chart" role="img"></canvas></div>
                     </div>
-                </section>
-                <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6">
-                    <div class="flex items-center gap-2.5 pb-3 border-b border-slate-100">
-                        <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center"><i data-lucide="warehouse" class="w-4 h-4"></i></div>
-                        <div><h3 class="font-bold text-slate-900 text-sm">Largest Stock Holdings</h3><p class="text-[11px] text-slate-400">Highest on-hand quantity</p></div>
-                    </div>
-                    <div class="divide-y divide-slate-100" id="inventory-list">
-                        <div class="py-6"><div class="skeleton h-6 w-full mb-2"></div><div class="skeleton h-6 w-4/5"></div></div>
-                    </div>
-                </section>
-            </div>
+                </article>
 
-            <!-- Quick Actions -->
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 fade-up">
-                <a href="/peak-period" class="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:border-blue-300 hover:shadow-md transition flex items-center gap-4 group">
-                    <div class="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center group-hover:bg-blue-600 group-hover:text-white transition shrink-0"><i data-lucide="flame" class="w-6 h-6"></i></div>
-                    <div><h4 class="font-bold text-slate-900 text-sm">Peak Period</h4><p class="text-xs text-slate-500 mt-0.5">Seasonal spikes &amp; rush hours</p></div>
-                </a>
-                <a href="/menus/customer-affinity" class="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:border-indigo-300 hover:shadow-md transition flex items-center gap-4 group">
-                    <div class="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center group-hover:bg-indigo-600 group-hover:text-white transition shrink-0"><i data-lucide="heart-handshake" class="w-6 h-6"></i></div>
-                    <div><h4 class="font-bold text-slate-900 text-sm">Customer Affinity</h4><p class="text-xs text-slate-500 mt-0.5">Customer baskets &amp; spend</p></div>
-                </a>
-                <a href="/menus/main" class="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:border-emerald-300 hover:shadow-md transition flex items-center gap-4 group">
-                    <div class="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center group-hover:bg-emerald-600 group-hover:text-white transition shrink-0"><i data-lucide="layers" class="w-6 h-6"></i></div>
-                    <div><h4 class="font-bold text-slate-900 text-sm">Main Menus</h4><p class="text-xs text-slate-500 mt-0.5">Top-level menu manager</p></div>
-                </a>
-                <a href="/menus/sub" class="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm hover:border-purple-300 hover:shadow-md transition flex items-center gap-4 group">
-                    <div class="w-12 h-12 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center group-hover:bg-purple-600 group-hover:text-white transition shrink-0"><i data-lucide="corner-down-right" class="w-6 h-6"></i></div>
-                    <div><h4 class="font-bold text-slate-900 text-sm">Submenus</h4><p class="text-xs text-slate-500 mt-0.5">Child menu manager</p></div>
-                </a>
-            </div>
+                <article class="panel reveal flex flex-col" aria-labelledby="inv-title" style="animation-delay:.05s">
+                    <div class="panel-head">
+                        <div>
+                            <h3 id="inv-title" class="panel-title">Largest stock holdings</h3>
+                            <p class="panel-sub">Highest on-hand quantity and its value</p>
+                        </div>
+                        <a href="/stock-out-analysis" class="link-arrow">Stock <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i></a>
+                    </div>
+                    <div id="inventory-list" class="pb-3 flex-1"></div>
+                </article>
+            </section>
+
+            <!-- TOP LISTS -->
+            <section class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <article class="panel reveal" aria-labelledby="tp-title">
+                    <div class="panel-head">
+                        <div><h3 id="tp-title" class="panel-title">Top products by revenue</h3><p class="panel-sub">Bar length is share of the leader's revenue</p></div>
+                        <a href="/peak-period" class="link-arrow">Full ranking <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i></a>
+                    </div>
+                    <div id="top-products-list" class="pb-3"></div>
+                </article>
+                <article class="panel reveal" aria-labelledby="tc-title" style="animation-delay:.05s">
+                    <div class="panel-head">
+                        <div><h3 id="tc-title" class="panel-title">Top corporate clients</h3><p class="panel-sub">Key accounts by total purchases</p></div>
+                        <a href="/menus/customer-affinity" class="link-arrow">Affinity <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i></a>
+                    </div>
+                    <div id="top-customers-list" class="pb-3"></div>
+                </article>
+            </section>
+
+            <!-- RECENT INVOICES -->
+            <article class="panel overflow-hidden reveal" aria-labelledby="ri-title">
+                <div class="panel-head">
+                    <div><h3 id="ri-title" class="panel-title">Recent sales &amp; invoices</h3><p class="panel-sub">Latest transactions across retail and corporate supply</p></div>
+                    <span class="status" style="background:var(--good-soft);color:var(--good)">Live feed</span>
+                </div>
+                <div class="overflow-x-auto max-h-[460px] overflow-y-auto">
+                    <table class="data-table w-full">
+                        <thead><tr><th>Invoice</th><th>Date</th><th>Customer</th><th class="!text-right">Net sales</th><th class="!text-right">Status</th></tr></thead>
+                        <tbody id="recent-invoices-tbody"></tbody>
+                    </table>
+                </div>
+            </article>
+
+            <!-- SMART ALERTS -->
+            <article class="panel overflow-hidden reveal" aria-labelledby="sa-title">
+                <div class="panel-head flex-wrap">
+                    <div><h3 id="sa-title" class="panel-title">Smart alerts</h3><p class="panel-sub">Explainable stock and customer follow-up signals</p></div>
+                    <a href="/reports" class="link-arrow">Reports <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i></a>
+                </div>
+                <div id="alert-filters" class="flex flex-wrap gap-2 px-[22px] pb-3" role="group" aria-label="Filter alerts"></div>
+                <div id="smart-alerts-list"></div>
+            </article>
+
+            <!-- QUICK LINKS -->
+            <nav class="grid grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Quick links">
+                <a href="/peak-period" class="panel kpi group flex items-center gap-3"><span class="alert-icon" style="background:var(--accent-soft);color:var(--accent)"><i data-lucide="flame" class="w-4 h-4"></i></span><span><span class="block text-[13px] font-bold">Peak period</span><span class="block text-[11.5px] text-[var(--ink-soft)]">Seasonal spikes</span></span></a>
+                <a href="/menus/customer-affinity" class="panel kpi group flex items-center gap-3"><span class="alert-icon" style="background:#f0edff;color:#6d5ce7"><i data-lucide="heart-handshake" class="w-4 h-4"></i></span><span><span class="block text-[13px] font-bold">Customer affinity</span><span class="block text-[11.5px] text-[var(--ink-soft)]">Baskets &amp; spend</span></span></a>
+                <a href="/customer-payment-risk" class="panel kpi group flex items-center gap-3"><span class="alert-icon" style="background:var(--warn-soft);color:var(--warn)"><i data-lucide="alert-triangle" class="w-4 h-4"></i></span><span><span class="block text-[13px] font-bold">Payment risk</span><span class="block text-[11.5px] text-[var(--ink-soft)]">Balances &amp; overdue</span></span></a>
+                <a href="/reports" class="panel kpi group flex items-center gap-3"><span class="alert-icon" style="background:var(--good-soft);color:var(--good)"><i data-lucide="file-bar-chart" class="w-4 h-4"></i></span><span><span class="block text-[13px] font-bold">All reports</span><span class="block text-[11.5px] text-[var(--ink-soft)]">Sales &amp; exports</span></span></a>
+            </nav>
         </main>
 
-        <footer class="text-center py-5 text-xs text-slate-400 border-t border-slate-200 bg-white">
-            Printer Analytics Dashboard · <strong>Executive Overview</strong>
-        </footer>
+        <footer class="text-center py-5 text-[11.5px] text-[var(--muted)]">Printer Analytics · Executive Overview</footer>
     </div>
 
     <script>
@@ -269,22 +339,35 @@
                 }
             } else {
                 mainContent.classList.remove('lg:ml-0'); mainContent.classList.add('lg:ml-64');
-                if (isSidebarCollapsed) {
+                if (!isMobileSidebarOpen) {
                     sidebar.classList.remove('translate-x-0'); sidebar.classList.add('-translate-x-full'); overlay.classList.remove('active');
                 } else {
                     sidebar.classList.add('translate-x-0'); sidebar.classList.remove('-translate-x-full'); overlay.classList.add('active');
                 }
             }
         }
-        function toggleSidebar() { isSidebarCollapsed = !isSidebarCollapsed; localStorage.setItem('sidebar_collapsed', isSidebarCollapsed); applySidebarState(); }
+        // On phones/tablets the sidebar is an overlay and always starts closed.
+        let isMobileSidebarOpen = false;
+        function toggleSidebar() {
+            if (window.innerWidth >= 1024) {
+                isSidebarCollapsed = !isSidebarCollapsed;
+                localStorage.setItem('sidebar_collapsed', isSidebarCollapsed);
+            } else {
+                isMobileSidebarOpen = !isMobileSidebarOpen;
+            }
+            applySidebarState();
+        }
+        window.addEventListener('resize', applySidebarState);
         applySidebarState();
 
         async function loadSidebarMenus() {
             try {
                 const res = await fetch('/api/menus');
-                const menus = await res.json();
-                renderSidebarNav(menus);
-            } catch (err) { console.error('Failed to load sidebar menus:', err); }
+                renderSidebarNav(await res.json());
+            } catch (err) {
+                const c = document.getElementById('sidebar-nav-container');
+                if (c) c.innerHTML = '<p class="px-3 py-4 text-xs text-slate-400">Menus could not be loaded.</p>';
+            }
         }
         function renderSidebarNav(menus) {
             const container = document.getElementById('sidebar-nav-container');
@@ -300,11 +383,11 @@
                     const hasSubmenus = m.submenus && m.submenus.length > 0;
                     const menuId = `menu-tree-${m.id || idx}`;
                     const isAnyChildActive = hasSubmenus && m.submenus.some(s => s.url === currentPath);
-                    const isDirectActive = !hasSubmenus && currentPath === m.url;
+                    const isDirectActive = !hasSubmenus && (currentPath === m.url || (currentPath === '/' && m.url === '/menus/dashboard'));
                     if (hasSubmenus) {
                         html += `
                             <div class="menu-treeview-group">
-                                <button type="button" onclick="toggleSubmenu('${menuId}')" class="sidebar-nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium ${isAnyChildActive ? 'text-white bg-white/10' : 'text-slate-300 hover:text-white'} transition group">
+                                <button type="button" data-menu-toggle="${menuId}" aria-expanded="${isAnyChildActive}" class="sidebar-nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium ${isAnyChildActive ? 'text-white bg-white/10' : 'text-slate-300 hover:text-white'} transition group">
                                     <div class="flex items-center gap-3 overflow-hidden">
                                         <div class="w-8 h-8 rounded-lg ${isAnyChildActive ? 'bg-blue-600 shadow-sm text-white' : 'bg-slate-800 text-slate-400 group-hover:text-white'} flex items-center justify-center shrink-0"><i data-lucide="${esc(m.icon || 'folder')}" class="w-4 h-4"></i></div>
                                         <div class="overflow-hidden text-left"><span class="block truncate ${isAnyChildActive ? 'font-bold text-white' : 'font-medium'} text-xs">${esc(m.title)}</span></div>
@@ -314,182 +397,335 @@
                                 <div id="${menuId}-submenu" class="space-y-1 pl-4 pr-1 mt-1 border-l-2 border-slate-800 ml-4 ${isAnyChildActive ? '' : 'hidden'}">
                                     ${m.submenus.map(sub => {
                                         const isSubActive = currentPath === sub.url;
-                                        const subActiveStyle = isSubActive ? 'bg-blue-600 text-white font-bold shadow-xs' : 'text-slate-400 hover:text-white hover:bg-white/5';
-                                        return `<a href="${esc(sub.url)}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition ${subActiveStyle}"><i data-lucide="${esc(sub.icon || 'circle')}" class="w-2.5 h-2.5 ${isSubActive ? 'text-white fill-white' : 'text-slate-400'} shrink-0"></i><span class="truncate">${esc(sub.title)}</span></a>`;
+                                        const subActiveStyle = isSubActive ? 'bg-blue-600 text-white font-bold' : 'text-slate-400 hover:text-white hover:bg-white/5';
+                                        return `<a href="${esc(sub.url)}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition ${subActiveStyle}"><i data-lucide="${esc(sub.icon || 'circle')}" class="w-2.5 h-2.5 ${isSubActive ? 'text-white' : 'text-slate-400'} shrink-0"></i><span class="truncate">${esc(sub.title)}</span></a>`;
                                     }).join('')}
                                 </div>
                             </div>`;
                     } else {
-                        const activeClass = isDirectActive ? 'active bg-blue-600/25 border-r-3 border-blue-500 text-white font-bold' : 'text-slate-400 hover:text-white';
-                        html += `<a href="${esc(m.url)}" class="sidebar-nav-item ${activeClass} flex items-center px-3 py-2.5 rounded-lg text-sm font-medium"><div class="flex items-center gap-3 overflow-hidden"><div class="w-8 h-8 rounded-lg bg-slate-800 text-slate-400 flex items-center justify-center shrink-0"><i data-lucide="${esc(m.icon || 'circle')}" class="w-4 h-4"></i></div><span class="block truncate text-xs">${esc(m.title)}</span></div></a>`;
+                        const activeClass = isDirectActive ? 'active text-white font-bold' : 'text-slate-400 hover:text-white';
+                        html += `<a href="${esc(m.url)}" class="sidebar-nav-item ${activeClass} flex items-center px-3 py-2.5 rounded-lg text-sm font-medium"><div class="flex items-center gap-3 overflow-hidden"><div class="w-8 h-8 rounded-lg ${isDirectActive ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400'} flex items-center justify-center shrink-0"><i data-lucide="${esc(m.icon || 'circle')}" class="w-4 h-4"></i></div><span class="block truncate text-xs">${esc(m.title)}</span></div></a>`;
                     }
                 });
             }
             container.innerHTML = html;
-            lucide.createIcons();
+            refreshIcons();
         }
-        function toggleSubmenu(menuId) {
-            const submenu = document.getElementById(`${menuId}-submenu`);
-            const arrow = document.getElementById(`${menuId}-arrow`);
+        document.getElementById('sidebar-nav-container').addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-menu-toggle]');
+            if (!btn) return;
+            const id = btn.dataset.menuToggle;
+            const submenu = document.getElementById(`${id}-submenu`);
+            const arrow = document.getElementById(`${id}-arrow`);
             if (!submenu) return;
-            if (!submenu.classList.contains('hidden')) { submenu.classList.add('hidden'); if (arrow) arrow.classList.remove('rotate-90','text-blue-400'); }
-            else { submenu.classList.remove('hidden'); if (arrow) arrow.classList.add('rotate-90','text-blue-400'); }
-        }
+            const open = submenu.classList.toggle('hidden') === false;
+            btn.setAttribute('aria-expanded', String(open));
+            if (arrow) arrow.classList.toggle('rotate-90', open);
+        });
 
-        // ---------- Dashboard data ----------
+        // ---------- Helpers ----------
+        const REQUEST_TIMEOUT_MS = 20000;
+        const ALERT_PAGE_SIZE = 8;
+        const HIDDEN_PRODUCT_PATTERN = /NOT FOR USE|\(DUPLICATE\)/i;
         let trendChartInstance = null;
+        let dashboardAlerts = [];
+        let alertFilter = 'all';
+        let showAllAlerts = false;
+
         function esc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+        function refreshIcons() { if (window.lucide) lucide.createIcons(); }
+        function fmtInt(n) { return Math.round(Number(n) || 0).toLocaleString('en-US'); }
         function formatBDT(amount) {
-            amount = amount || 0;
-            if (amount >= 10000000) return '৳' + (amount / 10000000).toFixed(2) + ' Cr';
-            if (amount >= 100000) return '৳' + (amount / 100000).toFixed(2) + ' Lakh';
-            return '৳' + Math.round(amount).toLocaleString('en-US');
+            const a = Number(amount) || 0;
+            if (Math.abs(a) >= 10000000) return '৳' + (a / 10000000).toFixed(2) + ' Cr';
+            if (Math.abs(a) >= 100000) return '৳' + (a / 100000).toFixed(2) + ' Lakh';
+            return '৳' + Math.round(a).toLocaleString('en-US');
         }
+        function setText(id, text) { const el = document.getElementById(id); if (el) { el.textContent = text; el.title = text; } }
+        function setSkeleton(on) { document.querySelectorAll('[data-skel]').forEach(el => el.classList.toggle('skeleton', on)); }
+        function skeletonRows(n) { return Array.from({ length: n }, () => '<div class="px-[22px] py-3"><div class="skeleton h-4 w-3/4 mb-2"></div><div class="skeleton h-3 w-1/3"></div></div>').join(''); }
+        function emptyState(msg) { return `<p class="px-[22px] py-8 text-center text-[12.5px] text-[var(--muted)]">${esc(msg)}</p>`; }
+
         function showError(msg) {
             const b = document.getElementById('error-banner');
-            b.innerHTML = `<i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i><span>${esc(msg)}</span>`;
-            b.classList.remove('hidden'); lucide.createIcons();
+            b.innerHTML = `<span class="flex items-center gap-2"><i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i><span>${esc(msg)}</span></span><button type="button" id="error-retry" class="btn !py-1.5">Try again</button>`;
+            b.classList.remove('hidden'); b.classList.add('flex');
+            document.getElementById('error-retry').addEventListener('click', loadDashboardOverview);
+            refreshIcons();
         }
-        function hideError() { document.getElementById('error-banner').classList.add('hidden'); }
+        function hideError() { const b = document.getElementById('error-banner'); b.classList.add('hidden'); b.classList.remove('flex'); }
+        function setLoadState(kind, text) {
+            const colors = { loading: 'bg-slate-400 animate-pulse', ok: 'bg-emerald-500', error: 'bg-rose-500' };
+            document.getElementById('load-dot').className = 'w-2 h-2 rounded-full ' + colors[kind];
+            document.getElementById('load-time-text').textContent = text;
+        }
+        function setHeroDate() {
+            const now = new Date();
+            const h = now.getHours();
+            document.getElementById('hero-greeting').textContent = h < 12 ? 'Good morning' : (h < 17 ? 'Good afternoon' : 'Good evening');
+            document.getElementById('hero-date').textContent = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+        }
 
-        async function loadDashboardOverview(force = false) {
+        function showLoadingPlaceholders() {
+            setSkeleton(true);
+            document.getElementById('top-products-list').innerHTML = skeletonRows(6);
+            document.getElementById('top-customers-list').innerHTML = skeletonRows(6);
+            document.getElementById('inventory-list').innerHTML = skeletonRows(6);
+            document.getElementById('smart-alerts-list').innerHTML = skeletonRows(3);
+            document.getElementById('recent-invoices-tbody').innerHTML = Array.from({ length: 6 }, () => '<tr><td colspan="5"><div class="skeleton h-4 w-full"></div></td></tr>').join('');
+        }
+
+        // ---------- Load ----------
+        let loadInFlight = false;
+        async function loadDashboardOverview() {
+            if (loadInFlight) return;
+            loadInFlight = true;
             hideError();
             const btn = document.getElementById('refresh-btn');
             const icon = document.getElementById('refresh-icon');
-            if (icon) icon.classList.add('animate-spin');
-            if (btn) btn.disabled = true;
+            btn.disabled = true; icon?.classList.add('animate-spin');
+            setLoadState('loading', 'Loading…');
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
             const t0 = performance.now();
             try {
-                const res = await fetch('/api/dashboard/full-overview');
-                if (!res.ok) throw new Error('Server returned ' + res.status);
+                const res = await fetch('/api/dashboard/full-overview', { signal: controller.signal, headers: { Accept: 'application/json' } });
+                if (res.status === 401) { window.location.href = '/login'; return; }
+                if (!res.ok) throw new Error('status ' + res.status);
                 const data = await res.json();
-                const kpis = data.kpis || {};
-                const rev = document.getElementById('kpi-total-revenue');
-                rev.innerText = formatBDT(kpis.total_revenue || 0); rev.title = formatBDT(kpis.total_revenue || 0);
-                document.getElementById('kpi-avg-order').innerText = formatBDT(kpis.avg_order_value || 0);
-                document.getElementById('kpi-total-invoices').innerText = (kpis.total_invoices || 0).toLocaleString('en-US');
-                const sv = document.getElementById('kpi-stock-value');
-                sv.innerText = formatBDT(kpis.total_stock_value || 0); sv.title = formatBDT(kpis.total_stock_value || 0);
-                document.getElementById('kpi-stock-qty').innerText = Math.round(kpis.total_stock_qty || 0).toLocaleString('en-US');
-                document.getElementById('kpi-total-customers').innerText = (kpis.total_customers || 0).toLocaleString('en-US');
-                document.getElementById('kpi-total-products').innerText = `${kpis.total_products || 0} SKUs`;
-                document.getElementById('banner-day-invoices').innerText = `${(kpis.latest_day_invoices || 0).toLocaleString('en-US')} Invoices`;
-                document.getElementById('banner-day-rev').innerText = formatBDT(kpis.latest_day_revenue || 0);
-                document.getElementById('banner-stocked-count').innerText = `${kpis.stocked_products_count || 0} Models`;
-
-                const badge = document.getElementById('db-status-badge');
-                const dot = document.getElementById('sidebar-db-dot');
-                if (data.db_status === 'connected') { badge.textContent = 'Database Live'; dot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse'; }
-                else { badge.textContent = 'Database Offline'; dot.className = 'w-2 h-2 rounded-full bg-rose-500'; }
-
-                renderTrendChart(data.monthly_trend || []);
-                renderTopProducts(data.top_products || []);
-                renderTopCustomers(data.top_customers || []);
-                renderRecentInvoices(data.recent_invoices || []);
-                renderInventory(data.inventory_summary || []);
-
-                const ms = Math.round(performance.now() - t0);
-                document.getElementById('load-time-text').textContent = `Loaded in ${(ms/1000).toFixed(1)}s`;
-                lucide.createIcons();
+                renderAll(data);
+                setLoadState('ok', `Updated ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${((performance.now() - t0) / 1000).toFixed(1)}s`);
             } catch (err) {
-                console.error('Failed to load dashboard overview data:', err);
-                showError('Could not load dashboard data. Check the database connection, then try Refresh.');
+                const timedOut = err.name === 'AbortError';
+                setSkeleton(false);
+                setLoadState('error', 'Not updated');
+                showError(timedOut
+                    ? 'The dashboard took longer than 20 seconds to respond. The database may be busy.'
+                    : 'Could not load dashboard data. Check the database connection and try again.');
+                ['top-products-list', 'top-customers-list', 'inventory-list', 'smart-alerts-list'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el && el.querySelector('.skeleton')) el.innerHTML = emptyState('Not loaded.');
+                });
+                const tb = document.getElementById('recent-invoices-tbody');
+                if (tb.querySelector('.skeleton')) tb.innerHTML = `<tr><td colspan="5">${emptyState('Not loaded.')}</td></tr>`;
             } finally {
-                if (icon) icon.classList.remove('animate-spin');
-                if (btn) btn.disabled = false;
+                clearTimeout(timer);
+                btn.disabled = false; icon?.classList.remove('animate-spin');
+                loadInFlight = false;
             }
         }
 
+        function renderAll(data) {
+            const k = data.kpis || {};
+            setText('kpi-total-revenue', formatBDT(k.total_revenue));
+            setText('kpi-avg-order', formatBDT(k.avg_order_value));
+            setText('kpi-total-invoices', fmtInt(k.total_invoices));
+            setText('kpi-stock-value', formatBDT(k.total_stock_value));
+            setText('kpi-stock-qty', fmtInt(k.total_stock_qty));
+            setText('kpi-total-customers', fmtInt(k.total_customers));
+            setText('kpi-total-products', fmtInt(k.total_products));
+            setText('banner-day-rev', formatBDT(k.latest_day_revenue));
+            setText('banner-day-invoices', `${fmtInt(k.latest_day_invoices)} invoices`);
+            setText('banner-stocked-count', fmtInt(k.stocked_products_count));
+            setSkeleton(false);
+
+            const online = data.db_status === 'connected';
+            document.getElementById('db-status-badge').textContent = online ? 'Database live' : 'Database offline';
+            document.getElementById('sidebar-db-dot').className = 'w-2 h-2 rounded-full ' + (online ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500');
+
+            renderTrendChart(data.monthly_trend || []);
+            renderTopProducts(data.top_products || []);
+            renderTopCustomers(data.top_customers || []);
+            renderRecentInvoices(data.recent_invoices || []);
+            renderInventory(data.inventory_summary || []);
+            renderSmartAlerts(data.alerts || []);
+            refreshIcons();
+        }
+
+        // ---------- Renderers ----------
         function renderTrendChart(trends) {
+            const wrap = document.getElementById('trend-wrap');
+            wrap.querySelector('.skeleton')?.remove();
             const el = document.getElementById('monthlyTrendChart');
-            if (!el || typeof Chart === 'undefined') return;
-            if (!trends || !trends.length) { el.parentElement.innerHTML = '<p class="text-xs text-slate-400 text-center py-20">No trend data available.</p>'; return; }
+            if (!trends.length) { wrap.innerHTML = emptyState('No sales recorded in the last 12 months.'); return; }
+            const total = trends.reduce((s, t) => s + (Number(t.revenue) || 0), 0);
+            const best = trends.reduce((a, b) => (Number(b.revenue) > Number(a.revenue) ? b : a));
+            const last = trends[trends.length - 1], prev = trends[trends.length - 2];
+            let change = '';
+            if (prev && Number(prev.revenue) > 0) {
+                const pct = ((Number(last.revenue) - Number(prev.revenue)) / Number(prev.revenue)) * 100;
+                const up = pct >= 0;
+                change = `<span><span class="font-bold" style="color:${up ? 'var(--good)' : 'var(--bad)'}">${up ? '▲' : '▼'} ${Math.abs(pct).toFixed(1)}%</span> ${esc(last.month_label)} vs ${esc(prev.month_label)}</span>`;
+            }
+            document.getElementById('trend-summary').innerHTML =
+                `<span>12-month revenue <span class="num font-bold text-[var(--ink)]">${formatBDT(total)}</span></span>` +
+                `<span>Best month <span class="font-bold text-[var(--ink)]">${esc(best.month_label)}</span></span>` + change;
+            if (typeof Chart === 'undefined' || !el) return;
             if (trendChartInstance) trendChartInstance.destroy();
+            Chart.defaults.font.family = "'Plus Jakarta Sans', system-ui, sans-serif";
+            Chart.defaults.color = '#64748b';
+            const bestIdx = trends.indexOf(best);
             trendChartInstance = new Chart(el.getContext('2d'), {
                 type: 'bar',
                 data: {
                     labels: trends.map(t => t.month_label),
                     datasets: [
-                        { label: 'Revenue (Cr BDT)', data: trends.map(t => (t.revenue / 10000000).toFixed(2)), backgroundColor: '#2563eb', borderRadius: 6, yAxisID: 'y' },
-                        { label: 'Orders', data: trends.map(t => t.invoices), borderColor: '#10b981', backgroundColor: '#10b981', borderWidth: 2.5, type: 'line', pointRadius: 4, yAxisID: 'y1' }
+                        { label: 'Revenue (crore ৳)', data: trends.map(t => +(Number(t.revenue) / 10000000).toFixed(2)), backgroundColor: trends.map((_, i) => i === bestIdx ? '#2f5bea' : '#c9d4fb'), hoverBackgroundColor: '#2f5bea', borderRadius: 6, maxBarThickness: 38, yAxisID: 'y', order: 2 },
+                        { label: 'Invoices', data: trends.map(t => t.invoices), borderColor: '#0f172a', backgroundColor: '#0f172a', borderWidth: 2, type: 'line', tension: 0.35, pointRadius: 3, pointHoverRadius: 5, yAxisID: 'y1', order: 1 }
                     ]
                 },
-                options: { responsive: true, maintainAspectRatio: false,
-                    scales: { y: { beginAtZero: true, position: 'left', grid: { color: '#f1f5f9' }, title: { display: true, text: 'Crore ৳', font: { size: 10 } } },
-                              y1: { beginAtZero: true, position: 'right', grid: { display: false }, title: { display: true, text: 'Orders', font: { size: 10 } } },
-                              x: { grid: { display: false }, ticks: { font: { size: 11, weight: '600' } } } },
-                    plugins: { legend: { position: 'top', labels: { boxWidth: 12, font: { size: 11 } } },
-                               tooltip: { callbacks: { label: (ctx) => ctx.datasetIndex === 0 ? `Revenue: ৳${ctx.parsed.y} Crore` : `Orders: ${ctx.parsed.y.toLocaleString()}` } } } }
+                options: {
+                    responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        y: { beginAtZero: true, grid: { color: '#efede8' }, border: { display: false }, ticks: { callback: v => '৳' + v + ' Cr' } },
+                        y1: { beginAtZero: true, position: 'right', grid: { display: false }, border: { display: false } },
+                        x: { grid: { display: false }, border: { display: false }, ticks: { font: { weight: '600' } } }
+                    },
+                    plugins: {
+                        legend: { position: 'top', align: 'end', labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true } },
+                        tooltip: { backgroundColor: '#0f172a', padding: 10, cornerRadius: 10, callbacks: { label: ctx => ctx.datasetIndex === 0 ? ` Revenue: ৳${ctx.parsed.y} crore` : ` Invoices: ${ctx.parsed.y.toLocaleString('en-US')}` } }
+                    }
+                }
             });
         }
 
-        function renderTopProducts(products) {
-            const container = document.getElementById('top-products-list');
-            if (!products || !products.length) { container.innerHTML = '<div class="py-4 text-center text-xs text-slate-400">No product sales recorded.</div>'; return; }
-            container.innerHTML = products.map((p, idx) => `
-                <div class="py-3 flex items-center justify-between gap-3 text-xs sm:text-sm">
-                    <div class="flex items-center gap-3 overflow-hidden">
-                        <span class="w-6 h-6 rounded-lg bg-slate-100 text-slate-600 font-bold flex items-center justify-center text-xs shrink-0">#${idx+1}</span>
-                        <div class="overflow-hidden"><h4 class="font-bold text-slate-900 truncate" title="${esc(p.PRODUCT_NAME)}">${esc(p.PRODUCT_NAME)}</h4><p class="text-[11px] text-slate-400 truncate">${esc(p.category_name)} · ${(p.total_qty_sold || 0).toLocaleString('en-US')} pcs sold</p></div>
-                    </div>
-                    <div class="text-right shrink-0"><span class="font-extrabold text-slate-900">${formatBDT(p.total_sales_amt)}</span></div>
+        function rankRow(idx, title, meta, amount, share, color) {
+            return `<div class="rank-row">
+                <span class="rank-badge">${idx + 1}</span>
+                <div class="min-w-0">
+                    <p class="text-[13px] font-bold truncate" title="${esc(title)}">${esc(title)}</p>
+                    <p class="text-[11.5px] text-[var(--ink-soft)] truncate">${meta}</p>
+                    <div class="share-track"><div class="share-fill" style="width:${Math.max(4, share)}%;background:${color};animation-delay:${idx * 60}ms"></div></div>
                 </div>
-            `).join('');
+                <span class="num text-[13.5px] font-extrabold">${formatBDT(amount)}</span>
+            </div>`;
+        }
+
+        function renderTopProducts(products) {
+            const c = document.getElementById('top-products-list');
+            if (!products.length) { c.innerHTML = emptyState('No product sales recorded.'); return; }
+            const max = Math.max(...products.map(p => Number(p.total_sales_amt) || 0)) || 1;
+            c.innerHTML = products.map((p, i) => rankRow(i, p.PRODUCT_NAME,
+                `${esc(p.category_name || 'Uncategorised')} · <span class="num">${fmtInt(p.total_qty_sold)}</span> pcs sold`,
+                p.total_sales_amt, (Number(p.total_sales_amt) || 0) / max * 100, '#2f5bea')).join('');
         }
 
         function renderTopCustomers(customers) {
-            const container = document.getElementById('top-customers-list');
-            if (!customers || !customers.length) { container.innerHTML = '<div class="py-4 text-center text-xs text-slate-400">No client records available.</div>'; return; }
-            container.innerHTML = customers.map((c, idx) => {
-                const spent = c.total_purchased ?? c.total_spent ?? 0;
-                const orders = c.order_count ?? c.orders_count ?? 0;
-                const mobile = c.mobile ?? c.MOBILE ?? '-';
-                const name = c.CS_NAME ?? c.customer_name ?? c.CS_ID ?? 'Customer';
-                return `
-                <div class="py-3 flex items-center justify-between gap-3 text-xs sm:text-sm">
-                    <div class="flex items-center gap-3 overflow-hidden">
-                        <span class="w-6 h-6 rounded-lg bg-emerald-50 text-emerald-700 font-bold flex items-center justify-center text-xs shrink-0">#${idx+1}</span>
-                        <div class="overflow-hidden"><h4 class="font-bold text-slate-900 truncate" title="${esc(name)}">${esc(name)}</h4><p class="text-[11px] text-slate-400 truncate">${esc(mobile || 'No phone')} · ${(orders || 0).toLocaleString('en-US')} orders</p></div>
-                    </div>
-                    <div class="text-right shrink-0"><span class="font-extrabold text-emerald-700">${formatBDT(spent)}</span></div>
-                </div>`;
-            }).join('');
-        }
-
-        function renderRecentInvoices(invoices) {
-            const tbody = document.getElementById('recent-invoices-tbody');
-            if (!invoices || !invoices.length) { tbody.innerHTML = '<tr><td colspan="6" class="px-5 py-6 text-center text-slate-400">No recent transactions.</td></tr>'; return; }
-            tbody.innerHTML = invoices.map(inv => {
-                const isPaid = (inv.PAY_STATUS || '').toLowerCase() === 'paid';
-                const statusBadge = isPaid
-                    ? '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Paid</span>'
-                    : '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">Partial / Due</span>';
-                return `
-                    <tr class="hover:bg-slate-50 transition text-xs sm:text-sm">
-                        <td class="px-5 py-4 font-mono font-bold text-blue-600 whitespace-nowrap">${esc(inv.SALES_ID)}</td>
-                        <td class="px-5 py-4 text-slate-500 whitespace-nowrap">${esc(inv.sales_date_formatted)}</td>
-                        <td class="px-5 py-4 font-bold text-slate-900">${esc(inv.customer_name)}</td>
-                        <td class="px-5 py-4 text-slate-500 font-mono text-xs whitespace-nowrap">${esc(inv.customer_phone || '-')}</td>
-                        <td class="px-5 py-4 text-right font-extrabold text-slate-900 whitespace-nowrap">${formatBDT(inv.net_sales)}</td>
-                        <td class="px-5 py-4 text-center">${statusBadge}</td>
-                    </tr>`;
-            }).join('');
+            const c = document.getElementById('top-customers-list');
+            if (!customers.length) { c.innerHTML = emptyState('No client records available.'); return; }
+            const spentOf = x => Number(x.total_purchased ?? x.total_spent ?? 0) || 0;
+            const max = Math.max(...customers.map(spentOf)) || 1;
+            c.innerHTML = customers.map((x, i) => rankRow(i, x.CS_NAME ?? x.customer_name ?? x.CS_ID ?? 'Customer',
+                `<span class="num">${fmtInt(x.order_count ?? x.orders_count)}</span> orders`,
+                spentOf(x), spentOf(x) / max * 100, '#0f8a5f')).join('');
         }
 
         function renderInventory(items) {
-            const container = document.getElementById('inventory-list');
-            if (!items || !items.length) { container.innerHTML = '<div class="py-4 text-center text-xs text-slate-400">No inventory data.</div>'; return; }
-            container.innerHTML = items.map(it => `
-                <div class="py-3 flex items-center justify-between gap-3 text-xs">
-                    <div class="overflow-hidden"><h4 class="font-bold text-slate-900 truncate" title="${esc(it.PRODUCT_NAME)}">${esc(it.PRODUCT_NAME)}</h4><p class="text-[11px] text-slate-400 truncate">${esc(it.category || '')}</p></div>
-                    <div class="text-right shrink-0"><div class="font-extrabold text-slate-900">${Math.round(it.current_stock || 0).toLocaleString('en-US')} units</div><div class="text-[11px] text-slate-400">${formatBDT(it.stock_valuation)}</div></div>
+            const c = document.getElementById('inventory-list');
+            if (!items.length) { c.innerHTML = emptyState('No inventory data.'); return; }
+            const max = Math.max(...items.map(i => Number(i.current_stock) || 0)) || 1;
+            c.innerHTML = items.map((it, i) => `<div class="rank-row">
+                <span class="rank-badge">${i + 1}</span>
+                <div class="min-w-0">
+                    <p class="text-[13px] font-bold truncate" title="${esc(it.PRODUCT_NAME)}">${esc(it.PRODUCT_NAME)}</p>
+                    <p class="text-[11.5px] text-[var(--ink-soft)]"><span class="num">${formatBDT(it.stock_valuation)}</span> value</p>
+                    <div class="share-track"><div class="share-fill" style="width:${Math.max(4, (Number(it.current_stock) || 0) / max * 100)}%;background:#0f8a5f;animation-delay:${i * 60}ms"></div></div>
                 </div>
-            `).join('');
+                <span class="num text-[13px] font-extrabold">${fmtInt(it.current_stock)}<span class="text-[10.5px] font-semibold text-[var(--muted)]"> units</span></span>
+            </div>`).join('');
         }
 
+        function renderRecentInvoices(invoices) {
+            const tb = document.getElementById('recent-invoices-tbody');
+            if (!invoices.length) { tb.innerHTML = `<tr><td colspan="5">${emptyState('No recent transactions.')}</td></tr>`; return; }
+            tb.innerHTML = invoices.map(inv => {
+                const paid = String(inv.PAY_STATUS || '').toLowerCase() === 'paid';
+                const badge = paid
+                    ? '<span class="status" style="background:var(--good-soft);color:var(--good)">Paid</span>'
+                    : '<span class="status" style="background:var(--warn-soft);color:var(--warn)">Partial / due</span>';
+                return `<tr>
+                    <td class="c-inv font-mono text-[12px] font-semibold text-[var(--accent)] whitespace-nowrap">${esc(inv.SALES_ID)}</td>
+                    <td class="c-date text-[var(--ink-soft)] whitespace-nowrap">${esc(inv.sales_date_formatted)}</td>
+                    <td class="c-cust font-bold">${esc(inv.customer_name)}</td>
+                    <td class="c-amt num text-right font-extrabold whitespace-nowrap">${formatBDT(inv.net_sales)}</td>
+                    <td class="c-status text-right">${badge}</td>
+                </tr>`;
+            }).join('');
+        }
+
+        // ---------- Alerts ----------
+        const ALERT_KINDS = {
+            low_stock: { label: 'Low stock', icon: 'package-x', fg: 'var(--bad)', bg: 'var(--bad-soft)' },
+            inactive_customer: { label: 'Inactive customers', icon: 'user-x', fg: 'var(--warn)', bg: 'var(--warn-soft)' },
+            ink_refill: { label: 'Ink refill due', icon: 'droplet', fg: 'var(--accent)', bg: 'var(--accent-soft)' }
+        };
+        function alertKind(a) { return ALERT_KINDS[a.kind] ? a.kind : 'low_stock'; }
+        function isUsefulAlert(a) { return !(a.product_name && HIDDEN_PRODUCT_PATTERN.test(a.product_name)); }
+
+        function renderSmartAlerts(alerts) {
+            dashboardAlerts = alerts.filter(isUsefulAlert);
+            const hiddenCount = alerts.length - dashboardAlerts.length;
+            const counts = dashboardAlerts.reduce((m, a) => { const k = alertKind(a); m[k] = (m[k] || 0) + 1; return m; }, {});
+            const filters = document.getElementById('alert-filters');
+            if (!dashboardAlerts.length) {
+                filters.innerHTML = '';
+                document.getElementById('smart-alerts-list').innerHTML = `<p class="mx-[22px] mb-5 rounded-xl px-4 py-3 text-[12.5px] font-semibold" style="background:var(--good-soft);color:var(--good)">No alerts need attention right now.</p>`;
+                return;
+            }
+            const chips = [['all', 'All', dashboardAlerts.length], ...Object.keys(ALERT_KINDS).filter(k => counts[k]).map(k => [k, ALERT_KINDS[k].label, counts[k]])];
+            filters.innerHTML = chips.map(([k, label, n]) => `<button type="button" class="chip" data-alert-filter="${k}" aria-pressed="${alertFilter === k}">${esc(label)} <span class="count num">${n}</span></button>`).join('')
+                + (hiddenCount ? `<span class="text-[11px] text-[var(--muted)] self-center ml-1">${hiddenCount} retired/duplicate products hidden</span>` : '');
+            drawAlertList();
+        }
+
+        function drawAlertList() {
+            const list = alertFilter === 'all' ? dashboardAlerts : dashboardAlerts.filter(a => alertKind(a) === alertFilter);
+            const visible = showAllAlerts ? list : list.slice(0, ALERT_PAGE_SIZE);
+            const container = document.getElementById('smart-alerts-list');
+            container.innerHTML = visible.map(a => {
+                const k = ALERT_KINDS[alertKind(a)];
+                const name = a.kind === 'low_stock' || !a.customer_name ? a.product_name : a.customer_name;
+                const detail = a.kind === 'inactive_customer' ? `Last purchase: ${a.last_purchase || 'none on record'}`
+                    : a.kind === 'ink_refill' ? `Product: ${a.product_name || 'Unknown'}`
+                    : `On hand: ${a.current_stock ?? 'Unknown'} units`;
+                return `<div class="alert-row">
+                    <span class="alert-icon" style="background:${k.bg};color:${k.fg}"><i data-lucide="${k.icon}" class="w-4 h-4"></i></span>
+                    <div class="min-w-0">
+                        <p class="text-[13px] font-bold truncate" title="${esc(name)}">${esc(name || 'Unknown')}</p>
+                        <p class="text-[12px] text-[var(--ink-soft)]">${esc(a.reason)}</p>
+                    </div>
+                    <div class="text-right shrink-0">
+                        <p class="text-[12px] font-bold num">${esc(detail)}</p>
+                        <p class="text-[11px] text-[var(--muted)]">as of ${esc(a.data_date)}</p>
+                    </div>
+                </div>`;
+            }).join('') + (list.length > ALERT_PAGE_SIZE
+                ? `<div class="px-[22px] py-3 border-t border-[#f1f0eb]"><button type="button" id="alerts-more" class="btn w-full justify-center">${showAllAlerts ? 'Show fewer' : `Show all ${list.length} (${list.length - ALERT_PAGE_SIZE} more)`}</button></div>`
+                : '<div class="h-2"></div>');
+            refreshIcons();
+        }
+
+        document.getElementById('alert-filters').addEventListener('click', (e) => {
+            const chip = e.target.closest('[data-alert-filter]');
+            if (!chip) return;
+            alertFilter = chip.dataset.alertFilter;
+            showAllAlerts = false;
+            document.querySelectorAll('[data-alert-filter]').forEach(c => c.setAttribute('aria-pressed', String(c === chip)));
+            drawAlertList();
+        });
+        document.getElementById('smart-alerts-list').addEventListener('click', (e) => {
+            if (!e.target.closest('#alerts-more')) return;
+            showAllAlerts = !showAllAlerts;
+            drawAlertList();
+        });
+        document.getElementById('refresh-btn').addEventListener('click', loadDashboardOverview);
+
+        setHeroDate();
+        showLoadingPlaceholders();
+        refreshIcons();
         loadSidebarMenus();
         loadDashboardOverview();
     </script>
-    <script src="/static/ai_assistant.js"></script>
+    <script src="/static/ai_assistant.js?v=8"></script>
 </body>
 </html>

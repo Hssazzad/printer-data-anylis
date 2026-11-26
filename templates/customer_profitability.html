@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Customer Profitability — which customers and products bring the most gross profit, and which lose money.">
+    <title>Customer Profitability — Printer Analytics</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Bengali:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --ink: #0f172a; --ink-soft: #475569; --muted: #8a94a6; --paper: #f6f5f1; --surface: #ffffff; --line: #e7e5df; --soft: #faf9f6;
+            --accent: #2f5bea; --good: #0f8a5f; --good-soft: #e8f6ef; --bad: #c2413a; --bad-soft: #fdecea; --warn: #b45309; --warn-soft: #fdf3e3;
+            --cost: #dcd8ce;
+            --ease: cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        body { font-family: 'Plus Jakarta Sans', 'Noto Sans Bengali', system-ui, sans-serif; background: var(--paper); color: var(--ink); }
+        .num { font-variant-numeric: tabular-nums; }
+        .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; }
+        .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12.5px; font-weight: 700; border-radius: 12px; padding: 8px 13px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); transition: background .2s, transform .15s var(--ease); white-space: nowrap; }
+        .btn:hover { background: #f1f0eb; }
+        .btn:active { transform: scale(.97); }
+        .btn:disabled { opacity: .45; cursor: not-allowed; }
+        .btn:focus-visible, .lens:focus-visible, .row:focus-visible, .chip:focus-visible, .seg button:focus-visible, .field:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+        .field { font-size: 13px; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; background: var(--surface); color: var(--ink); }
+        .chip { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 6px 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-soft); }
+        .chip[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+        .seg { display: inline-flex; padding: 3px; border-radius: 14px; background: #ebe9e3; }
+        .seg button { font-size: 12.5px; font-weight: 700; padding: 7px 14px; border-radius: 11px; color: var(--ink-soft); }
+        .seg button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(15,23,42,.12); }
+        .tag { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
+        .tag-plain { background: #f1f0eb; color: var(--ink-soft); }
+
+        /* Hero: where every taka of sales went */
+        .split { display: flex; height: 22px; border-radius: 8px; overflow: hidden; background: var(--cost); }
+        .split > span { display: block; height: 100%; }
+        .lens { text-align: left; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); transition: border-color .2s, background .2s; }
+        .lens:hover { border-color: #cfccc3; }
+        .lens[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: #fff; }
+        .lens[aria-pressed="true"] .lens-hint { color: #cbd5e1; }
+        .lens-hint { font-size: 11.5px; color: var(--muted); font-weight: 500; }
+
+        /* Rows: sales bar = cost (grey) + gross profit (green) */
+        .row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(200px, 1.6fr) 130px 84px 24px; gap: 18px; align-items: center; padding: 14px 20px; border-top: 1px solid #f1f0eb; width: 100%; text-align: left; transition: background .15s; }
+        .row:hover { background: var(--soft); }
+        .head { font-size: 11.5px; font-weight: 700; color: var(--muted); padding-top: 10px; padding-bottom: 10px; border-top: 0; }
+        .head:hover { background: transparent; }
+        .bar { position: relative; height: 12px; border-radius: 6px; background: transparent; }
+        .bar .sales { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: var(--cost); overflow: hidden; min-width: 3px; }
+        .bar .profit { position: absolute; right: 0; top: 0; bottom: 0; background: var(--good); }
+        .bar.is-loss .sales { background: var(--bad-soft); box-shadow: inset 0 0 0 1.5px var(--bad); }
+        .bar.is-unknown .sales { background: repeating-linear-gradient(135deg, #ebe9e3 0 5px, #f6f5f1 5px 10px); }
+        .skeleton { position: relative; overflow: hidden; background: #ebe9e3; border-radius: 8px; }
+        .skeleton::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent); animation: shimmer 1.4s infinite; }
+        @keyframes shimmer { 100% { transform: translateX(100%); } }
+
+        .drawer-back { position: fixed; inset: 0; z-index: 62; background: rgba(15,23,42,.4); }
+        .drawer-back[hidden] { display: none; }
+        .drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 63; width: min(560px, 100%); background: var(--paper); overflow-y: auto; box-shadow: -30px 0 60px -30px rgba(15,23,42,.45); transform: translateX(100%); transition: transform .35s var(--ease); }
+        .drawer.open { transform: translateX(0); }
+
+        .sidebar-scroll::-webkit-scrollbar { width: 4px; }
+        .sidebar-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 4px; }
+        .sidebar-nav-item { transition: all 0.15s ease; }
+        .sidebar-nav-item:hover { background: rgba(255,255,255,0.08); }
+        @media (max-width: 1023px) {
+            .sidebar-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 40; display: none; }
+            .sidebar-overlay.active { display: block; }
+        }
+        @media (max-width: 767px) {
+            .row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 14px 16px; }
+            .row .c-bar { grid-column: 1 / -1; order: 3; }
+            .row .c-margin { display: none; }
+            .row .c-go { display: none; }
+            .head { display: none; }
+            .row .truncate { white-space: normal; }
+        }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+    </style>
+    <script src="/static/report_state.js?v=1"></script>
+</head>
+<body class="min-h-screen antialiased">
+
+    <!-- ===== SIDEBAR ===== -->
+    <aside id="sidebar" class="fixed top-0 left-0 z-50 h-screen w-64 bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white flex flex-col transition-all duration-300 ease-in-out -translate-x-full lg:translate-x-0 shadow-2xl" aria-label="Main navigation">
+        <div class="h-16 flex items-center justify-between px-5 border-b border-white/10 shrink-0">
+            <div class="flex items-center gap-3 overflow-hidden">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-500 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/25 shrink-0"><i data-lucide="printer" class="w-5 h-5"></i></div>
+                <div class="overflow-hidden">
+                    <h1 class="font-bold text-sm leading-tight truncate">Printer Analytics</h1>
+                    <p class="text-[10px] text-slate-400 truncate">Fleet Ops &amp; Intelligence</p>
+                </div>
+            </div>
+            <button onclick="toggleSidebar()" class="lg:hidden text-slate-400 hover:text-white p-1 rounded-lg" aria-label="Close menu"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <nav id="sidebar-nav-container" class="flex-1 overflow-y-auto sidebar-scroll py-4 px-3 space-y-1">
+            <div class="px-3 py-4 text-xs text-slate-500 flex items-center gap-2"><i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Loading menus…</span></div>
+        </nav>
+        <div class="p-3 border-t border-white/10 shrink-0">
+            <a href="/logout" class="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-xl bg-white/5 hover:bg-rose-600/80 text-slate-300 hover:text-white transition text-xs font-semibold border border-white/10"><i data-lucide="log-out" class="w-3.5 h-3.5"></i><span>Sign Out</span></a>
+        </div>
+    </aside>
+    <div id="sidebar-overlay" class="sidebar-overlay" onclick="toggleSidebar()"></div>
+
+    <!-- ===== MAIN ===== -->
+    <div id="main-content" class="transition-all duration-300 ease-in-out lg:ml-64 min-h-screen flex flex-col">
+        <header class="sticky top-0 z-30 backdrop-blur bg-[rgba(246,245,241,.85)] border-b border-[var(--line)]">
+            <div class="px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <button onclick="toggleSidebar()" class="btn !p-2" aria-label="Toggle menu"><i data-lucide="menu" class="w-5 h-5"></i></button>
+                    <nav class="hidden sm:flex items-center gap-2 text-xs text-[var(--ink-soft)]" aria-label="Breadcrumb">
+                        <a href="/" class="hover:text-[var(--ink)]">Dashboard</a><i data-lucide="chevron-right" class="w-3 h-3 text-[var(--muted)]"></i>
+                        <span>Customer Insights</span><i data-lucide="chevron-right" class="w-3 h-3 text-[var(--muted)]"></i>
+                        <span class="font-bold text-[var(--ink)] flex items-center gap-1.5"><i data-lucide="banknote" class="w-3.5 h-3.5"></i>Customer Profitability</span>
+                    </nav>
+                </div>
+                <button id="refresh-button" type="button" class="btn" aria-label="Reload from the database"><i id="refresh-icon" data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Refresh</span></button>
+            </div>
+        </header>
+
+        <main class="flex-1 px-4 sm:px-6 lg:px-8 py-7 max-w-[1400px] w-full mx-auto space-y-6">
+            <!-- Period -->
+            <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Period">
+                <button type="button" class="chip" data-preset="last_30" aria-pressed="false">30 days</button>
+                <button type="button" class="chip" data-preset="last_90" aria-pressed="true">90 days</button>
+                <button type="button" class="chip" data-preset="last_365" aria-pressed="false">1 year</button>
+                <button type="button" class="chip" data-preset="all" aria-pressed="false">All time</button>
+                <label class="sr-only" for="start-date">From</label><input id="start-date" type="date" class="field !py-1.5">
+                <span class="text-[var(--muted)] text-xs">to</span>
+                <label class="sr-only" for="end-date">To</label><input id="end-date" type="date" class="field !py-1.5">
+                <span id="period-error" class="hidden text-[12px] font-semibold" style="color:var(--bad)" role="alert"></span>
+                <span id="data-range" class="text-[11.5px] text-[var(--muted)] ml-auto"></span>
+            </div>
+
+            <!-- Hero: where the money went -->
+            <section class="panel p-6 sm:p-7" aria-labelledby="hero-title">
+                <h2 id="hero-title" class="text-[28px] sm:text-[32px] font-extrabold tracking-tight leading-[1.15] max-w-4xl"><span class="skeleton inline-block w-96 h-8 align-middle"></span></h2>
+                <div class="mt-5 split" id="hero-split" role="img" aria-label="Net sales split into cost of goods and gross profit"><span style="width:0"></span></div>
+                <div id="hero-legend" class="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-[12.5px] text-[var(--ink-soft)]"></div>
+                <p id="hero-note" class="mt-4 text-[12px] text-[var(--muted)] max-w-3xl"></p>
+            </section>
+
+            <div id="error-banner" role="alert" class="hidden rounded-2xl px-4 py-3 text-[13px] font-semibold" style="background:var(--bad-soft);color:var(--bad);border:1px solid #f5c9c5"></div>
+
+            <!-- List -->
+            <section class="panel overflow-hidden" id="results-region" aria-labelledby="results-heading">
+                <div class="px-5 pt-5 pb-4 space-y-4">
+                    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                        <div class="seg" role="tablist" aria-label="Group by">
+                            <button type="button" role="tab" id="tab-customers" data-view="customers" aria-selected="true">By customer</button>
+                            <button type="button" role="tab" id="tab-products" data-view="products" aria-selected="false">By product</button>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <input id="search-input" type="search" maxlength="100" placeholder="Search customer name or ID" class="field w-full sm:w-60" aria-label="Search">
+                            <select id="sort-filter" class="field" aria-label="Sort">
+                                <option value="gross_profit:desc">Most gross profit</option>
+                                <option value="gross_profit:asc">Least gross profit</option>
+                                <option value="net_sales:desc">Most sales</option>
+                                <option value="gross_margin:desc">Highest gross margin</option>
+                                <option value="gross_margin:asc">Lowest gross margin</option>
+                                <option value="returns:desc">Most returns</option>
+                                <option value="invoice_count:desc">Most invoices</option>
+                                <option value="name:asc">Name A–Z</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap gap-2" role="group" aria-label="Quick views">
+                        <button type="button" class="lens" data-lens="profit" aria-pressed="true"><span class="block text-[13px] font-bold">Who earns me the most</span><span class="lens-hint">Most gross profit first</span></button>
+                        <button type="button" class="lens" data-lens="sales" aria-pressed="false"><span class="block text-[13px] font-bold">Who buys the most</span><span class="lens-hint">Most sales first</span></button>
+                        <button type="button" class="lens" data-lens="loss" aria-pressed="false"><span class="block text-[13px] font-bold">Who loses me money</span><span class="lens-hint">Least gross profit first</span></button>
+                        <button type="button" class="lens" data-lens="unknown" aria-pressed="false"><span class="block text-[13px] font-bold">Profit unknown</span><span class="lens-hint">Cost or price missing</span></button>
+                    </div>
+                    <div id="customer-chip" class="hidden"></div>
+                    <div>
+                        <h3 id="results-heading" class="text-[16px] font-extrabold">Customers</h3>
+                        <p id="results-sub" class="text-[12.5px] text-[var(--ink-soft)] mt-0.5"></p>
+                    </div>
+                </div>
+                <div class="row head" aria-hidden="true">
+                    <span id="head-name">Customer</span><span>Net sales, and the part that is gross profit</span><span class="text-right">Gross profit</span><span class="text-right">Gross margin</span><span></span>
+                </div>
+                <div id="rows" aria-live="polite"></div>
+                <div id="results-pagination" class="px-5 py-3 border-t border-[#f1f0eb]"></div>
+            </section>
+
+            <details class="text-[12px] text-[var(--ink-soft)] max-w-4xl">
+                <summary class="cursor-pointer font-bold text-[var(--ink)]">How these numbers are worked out</summary>
+                <p id="disclaimer-text" class="mt-2">Gross profit is net sales minus the recorded cost of the goods sold. It is not net profit: rent, salaries, delivery and other costs are not taken out. When a sale or return is missing its price or cost, gross profit shows as Unknown.</p>
+                <p id="calculation-text" class="mt-2"></p>
+            </details>
+        </main>
+        <footer class="text-center py-5 text-[11.5px] text-[var(--muted)]">Printer Analytics</footer>
+    </div>
+
+    <!-- Drawer -->
+    <div id="drawer-back" class="drawer-back" hidden></div>
+    <aside id="drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" aria-hidden="true">
+        <div class="sticky top-0 z-10 bg-[rgba(246,245,241,.92)] backdrop-blur px-5 py-4 flex items-start justify-between gap-3 border-b border-[var(--line)]">
+            <h3 id="drawer-title" class="text-[16px] font-extrabold leading-snug">Details</h3>
+            <button id="drawer-close" type="button" class="btn !p-2" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+        <div id="drawer-body" class="p-5 space-y-5"></div>
+    </aside>
+
+    <script>
+        // ---------------- Helpers ----------------
+        function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+        function refreshIcons() { if (window.lucide) lucide.createIcons(); }
+        function debounce(fn, wait) { let t; const d = (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), wait); }; d.cancel = () => clearTimeout(t); return d; }
+        const isNum = v => v !== null && v !== undefined && !Number.isNaN(Number(v));
+        function money(amount) {
+            if (!isNum(amount)) return 'Unknown';
+            const a = Number(amount), sign = a < 0 ? '-' : '', v = Math.abs(a);
+            if (v >= 10000000) return `${sign}৳${(v / 10000000).toFixed(2)} Cr`;
+            if (v >= 100000) return `${sign}৳${(v / 100000).toFixed(2)} Lakh`;
+            return `${sign}৳${Math.round(v).toLocaleString('en-US')}`;
+        }
+        function isoDate(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+        function shiftDays(iso, n) { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return isoDate(d); }
+        async function apiFetch(url) {
+            const response = await fetch(url, { headers: { Accept: 'application/json' } });
+            if (response.status === 401) { window.location.href = '/login'; throw new Error('Please sign in again.'); }
+            let body = {};
+            try { body = await response.json(); } catch (err) { body = {}; }
+            if (!response.ok || body.success === false) {
+                const error = new Error(typeof body.message === 'string' ? body.message : `The report could not be loaded (${response.status}).`);
+                error.status = response.status;
+                throw error;
+            }
+            return body;
+        }
+        function unknownChip() { return '<span class="tag tag-plain" title="A sale or return is missing its price or cost">Unknown</span>'; }
+
+        // ---------------- Sidebar ----------------
+        let isSidebarCollapsed = localStorage.getItem('sidebar_collapsed') === 'true';
+        let isMobileSidebarOpen = false;
+        function applySidebarState() {
+            const sidebar = document.getElementById('sidebar');
+            const main = document.getElementById('main-content');
+            const overlay = document.getElementById('sidebar-overlay');
+            if (window.innerWidth >= 1024) {
+                overlay.classList.remove('active');
+                sidebar.classList.toggle('lg:-translate-x-full', isSidebarCollapsed);
+                sidebar.classList.toggle('lg:translate-x-0', !isSidebarCollapsed);
+                main.classList.toggle('lg:ml-0', isSidebarCollapsed);
+                main.classList.toggle('lg:ml-64', !isSidebarCollapsed);
+            } else {
+                main.classList.remove('lg:ml-0'); main.classList.add('lg:ml-64');
+                sidebar.classList.toggle('translate-x-0', isMobileSidebarOpen);
+                sidebar.classList.toggle('-translate-x-full', !isMobileSidebarOpen);
+                overlay.classList.toggle('active', isMobileSidebarOpen);
+            }
+        }
+        function toggleSidebar() {
+            if (window.innerWidth >= 1024) { isSidebarCollapsed = !isSidebarCollapsed; localStorage.setItem('sidebar_collapsed', isSidebarCollapsed); }
+            else { isMobileSidebarOpen = !isMobileSidebarOpen; }
+            applySidebarState();
+        }
+        async function loadSidebarMenus() {
+            const container = document.getElementById('sidebar-nav-container');
+            try {
+                const menus = await apiFetch('/api/menus');
+                if (!menus || !menus.length) { container.innerHTML = '<p class="p-4 text-xs text-slate-500 text-center">No menus found</p>'; return; }
+                const path = window.location.pathname;
+                const isCurrent = url => url === path || (path === '/customer-profitability' && url === '/menus/customer-profitability') || (path === '/menus/customer-profitability' && url === '/customer-profitability');
+                const sections = {};
+                menus.forEach(m => { (sections[m.section || 'General'] ||= []).push(m); });
+                let html = '';
+                for (const [title, items] of Object.entries(sections)) {
+                    html += `<p class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-3 mt-4 mb-2 first:mt-1">${esc(title)}</p>`;
+                    items.forEach((m, idx) => {
+                        const subs = m.submenus || [];
+                        if (subs.length) {
+                            const open = subs.some(s => isCurrent(s.url));
+                            const id = `menu-${Number(m.id) || idx}`;
+                            html += `<div><button type="button" data-menu-toggle="${id}" aria-expanded="${open}" class="sidebar-nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-lg ${open ? 'text-white bg-white/10' : 'text-slate-300 hover:text-white'}">
+                                <span class="flex items-center gap-3 overflow-hidden"><span class="w-8 h-8 rounded-lg ${open ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400'} flex items-center justify-center shrink-0"><i data-lucide="${esc(m.icon || 'folder')}" class="w-4 h-4"></i></span><span class="truncate text-xs ${open ? 'font-bold' : 'font-medium'}">${esc(m.title)}</span></span>
+                                <i id="${id}-arrow" data-lucide="chevron-right" class="w-4 h-4 text-slate-400 transition-transform ${open ? 'rotate-90' : ''}"></i></button>
+                                <div id="${id}-submenu" class="space-y-1 pl-4 pr-1 mt-1 border-l-2 border-slate-800 ml-4 ${open ? '' : 'hidden'}">${subs.map(s => {
+                                    const active = isCurrent(s.url);
+                                    return `<a href="${esc(s.url)}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition ${active ? 'bg-blue-600 text-white font-bold' : 'text-slate-400 hover:text-white hover:bg-white/5'}"><i data-lucide="${esc(s.icon || 'circle')}" class="w-2.5 h-2.5 shrink-0"></i><span class="truncate">${esc(s.title)}</span></a>`;
+                                }).join('')}</div></div>`;
+                        } else {
+                            const active = isCurrent(m.url);
+                            html += `<a href="${esc(m.url)}" class="sidebar-nav-item flex items-center gap-3 px-3 py-2.5 rounded-lg ${active ? 'text-white font-bold bg-white/10' : 'text-slate-400 hover:text-white'}"><span class="w-8 h-8 rounded-lg ${active ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400'} flex items-center justify-center shrink-0"><i data-lucide="${esc(m.icon || 'circle')}" class="w-4 h-4"></i></span><span class="truncate text-xs">${esc(m.title)}</span></a>`;
+                        }
+                    });
+                }
+                container.innerHTML = html;
+                refreshIcons();
+            } catch (err) {
+                container.innerHTML = '<p class="px-3 py-4 text-xs text-slate-400">Menus could not be loaded.</p>';
+            }
+        }
+        function onSidebarClick(e) {
+            const btn = e.target.closest('[data-menu-toggle]');
+            if (!btn) return;
+            const id = btn.dataset.menuToggle;
+            const open = document.getElementById(`${id}-submenu`).classList.toggle('hidden') === false;
+            btn.setAttribute('aria-expanded', String(open));
+            document.getElementById(`${id}-arrow`)?.classList.toggle('rotate-90', open);
+        }
+
+        // ---------------- State (kept in the URL so a view can be shared) ----------------
+        const PAGE_SIZE = 25;
+        const SORT_DEFAULT = 'gross_profit:desc';
+        const VIEWS = {
+            customers: { noun: 'customer', title: 'Customers', placeholder: 'Search customer name, ID or phone' },
+            products: { noun: 'product', title: 'Products', placeholder: 'Search product name, ID or category' },
+        };
+        const LENSES = {
+            profit: { sort: 'gross_profit:desc', status: 'all', sub: 'Sorted by gross profit, highest first.' },
+            sales: { sort: 'net_sales:desc', status: 'all', sub: 'Sorted by net sales. A long grey bar with little green means big sales but a thin margin.' },
+            loss: { sort: 'gross_profit:asc', status: 'known', sub: 'Lowest gross profit first. Red rows sold below cost in this period.' },
+            unknown: { sort: 'gross_profit:desc', status: 'unknown', sub: 'Gross profit cannot be worked out because a price or cost is missing. Fix these in the sales records.' },
+        };
+        const state = { view: 'customers', preset: 'last_90', start: '', end: '', today: '', firstDate: '', q: '', status: 'all', sort: SORT_DEFAULT, page: 1, customerId: '', requestSeq: 0, reasonLabels: {}, openKey: null, rows: [] };
+
+        function presetRange(preset) {
+            const end = state.today || isoDate(new Date());
+            if (preset === 'last_30') return [shiftDays(end, -29), end];
+            if (preset === 'last_365') return [shiftDays(end, -364), end];
+            if (preset === 'all' && state.firstDate) return [state.firstDate, end];
+            return [shiftDays(end, -89), end];
+        }
+        function currentLens() {
+            return Object.keys(LENSES).find(k => LENSES[k].sort === state.sort && LENSES[k].status === state.status) || null;
+        }
+        function readStateFromUrl() {
+            const params = new URLSearchParams(window.location.search);
+            state.view = params.get('view') === 'products' ? 'products' : 'customers';
+            state.q = (params.get('q') || '').slice(0, 100);
+            state.status = ['known', 'unknown'].includes(params.get('profit_status')) ? params.get('profit_status') : 'all';
+            const sort = `${params.get('sort_by') || 'gross_profit'}:${params.get('sort_order') || 'desc'}`;
+            const known = [...document.querySelectorAll('#sort-filter option')].map(o => o.value);
+            state.sort = known.includes(sort) ? sort : SORT_DEFAULT;
+            state.page = Math.max(1, parseInt(params.get('page') || '1', 10) || 1);
+            state.customerId = (params.get('customer_id') || '').slice(0, 10);
+            const preset = params.get('preset');
+            state.preset = ['last_30', 'last_90', 'last_365', 'all', 'custom'].includes(preset) ? preset : 'last_90';
+            const start = params.get('start_date'), end = params.get('end_date');
+            if (/^\d{4}-\d{2}-\d{2}$/.test(start || '') && /^\d{4}-\d{2}-\d{2}$/.test(end || '')) { state.start = start; state.end = end; }
+            else { [state.start, state.end] = presetRange(state.preset); }
+        }
+        function queryParams() {
+            const [sortBy, sortOrder] = state.sort.split(':');
+            const params = new URLSearchParams({ start_date: state.start, end_date: state.end, sort_by: sortBy, sort_order: sortOrder, page: String(state.page) });
+            if (state.q) params.set('q', state.q);
+            if (state.status !== 'all') params.set('profit_status', state.status);
+            if (state.customerId) params.set('customer_id', state.customerId);
+            return params;
+        }
+        function syncControls() {
+            document.querySelectorAll('[data-preset]').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.preset === state.preset)));
+            document.getElementById('start-date').value = state.start;
+            document.getElementById('end-date').value = state.end;
+            document.getElementById('search-input').value = state.q;
+            document.getElementById('search-input').placeholder = VIEWS[state.view].placeholder;
+            document.getElementById('sort-filter').value = state.sort;
+            const lens = currentLens();
+            document.querySelectorAll('[data-lens]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lens === lens)));
+            document.querySelectorAll('[role="tab"]').forEach(tab => {
+                const selected = tab.dataset.view === state.view;
+                tab.setAttribute('aria-selected', String(selected));
+                tab.tabIndex = selected ? 0 : -1;
+            });
+            document.getElementById('head-name').textContent = state.view === 'customers' ? 'Customer' : 'Product';
+            document.getElementById('results-heading').textContent = VIEWS[state.view].title;
+            document.getElementById('results-sub').textContent = lens ? LENSES[lens].sub : '';
+        }
+
+        // ---------------- Hero ----------------
+        function renderHero(report) {
+            const s = report.summary || {};
+            const net = Number(s.net_sales) || 0;
+            const exact = isNum(s.gross_profit);
+            const profit = exact ? Number(s.gross_profit) : (isNum(s.costed_gross_profit) ? Number(s.costed_gross_profit) : null);
+            const margin = exact ? s.gross_margin_pct : (profit !== null && net > 0 ? profit / net * 100 : null);
+            // The summary covers only the filtered rows when a search or status filter is on.
+            const noun = VIEWS[report.view].noun;
+            const scope = report.customer ? `${report.customer.customer_name} bought`
+                : report.summary_filtered ? `The ${Number(s.row_count).toLocaleString('en-US')} ${noun}${s.row_count === 1 ? '' : 's'} in this list brought in`
+                : 'You sold';
+            const title = document.getElementById('hero-title');
+            if (net <= 0 && !s.row_count) {
+                title.textContent = `No sales in ${report.period?.display || 'this period'}.`;
+            } else if (profit === null) {
+                title.textContent = `${scope} ${money(net)} in ${report.period?.display || 'this period'}. Gross profit is Unknown because costs are missing.`;
+            } else {
+                const about = exact ? '' : 'about ';
+                const pct = isNum(margin) ? ` (${Number(margin).toFixed(1)}%)` : '';
+                const you = scope === 'You sold' ? '' : 'you ';
+                title.textContent = profit < 0
+                    ? `${scope} ${money(net)} in ${report.period?.display || 'this period'}, and ${you}lost ${about}${money(-profit)} below cost${pct}.`
+                    : `${scope} ${money(net)} in ${report.period?.display || 'this period'}, and ${you}kept ${about}${money(profit)} as gross profit${pct}.`;
+            }
+            const profitShare = profit !== null && net > 0 ? Math.max(0, Math.min(100, profit / net * 100)) : 0;
+            const unknownShare = net > 0 ? Math.min(100 - profitShare, (Number(s.uncosted_sales) || 0) / net * 100) : 0;
+            document.getElementById('hero-split').innerHTML = `<span style="width:${100 - profitShare - unknownShare}%;background:var(--cost)"></span><span style="width:${unknownShare}%;background:repeating-linear-gradient(135deg,#c9c4b8 0 4px,#efece5 4px 8px)"></span><span style="width:${profitShare}%;background:var(--good)"></span>`;
+            const costLabel = isNum(s.cost_of_sales) ? money(s.cost_of_sales) : (profit !== null ? money(net - profit - (Number(s.uncosted_sales) || 0)) : 'Unknown');
+            document.getElementById('hero-legend').innerHTML = [
+                `<span class="flex items-center gap-2"><span class="w-3 h-3 rounded-sm" style="background:var(--cost)"></span>Cost of goods <b class="num text-[var(--ink)]">${esc(costLabel)}</b></span>`,
+                unknownShare > 0.05 ? `<span class="flex items-center gap-2"><span class="w-3 h-3 rounded-sm" style="background:repeating-linear-gradient(135deg,#c9c4b8 0 3px,#efece5 3px 6px)"></span>Sales with no cost recorded <b class="num text-[var(--ink)]">${esc(money(s.uncosted_sales))}</b></span>` : '',
+                `<span class="flex items-center gap-2"><span class="w-3 h-3 rounded-sm" style="background:var(--good)"></span>Gross profit <b class="num" style="color:var(--good)">${esc(money(profit))}</b></span>`,
+                Number(s.returns) > 0 ? `<span>Returns already taken out: <b class="num text-[var(--ink)]">${esc(money(s.returns))}</b></span>` : '',
+            ].join('');
+            const notes = [];
+            if (!exact && profit !== null) notes.push(`${esc(s.cost_coverage_display || '')} has a recorded cost, so the profit figure is close but not exact.`);
+            if (Number(s.unknown_count) > 0) notes.push(`${Number(s.unknown_count).toLocaleString('en-US')} of ${Number(s.row_count).toLocaleString('en-US')} ${VIEWS[report.view].noun}s show Unknown: ${(s.data_notes || []).map(esc).join('; ').toLowerCase() || 'a price or cost is missing'}.`);
+            if (Number(s.zero_price_lines) > 0) notes.push(`${Number(s.zero_price_lines).toLocaleString('en-US')} free or zero-price lines are counted at cost.`);
+            notes.push('This is gross profit, not net profit.');
+            document.getElementById('hero-note').innerHTML = notes.join(' ');
+        }
+
+        // ---------------- Rows ----------------
+        function rowKey(r) { return state.view === 'customers' ? r.customer_id : r.product_id; }
+        function profitBar(r, maxSales) {
+            const net = Number(r.net_sales) || 0;
+            const width = maxSales > 0 ? Math.max(0, net) / maxSales * 100 : 0;
+            const profit = isNum(r.gross_profit) ? Number(r.gross_profit) : null;
+            const cls = profit === null ? 'is-unknown' : profit < 0 ? 'is-loss' : '';
+            const fill = profit !== null && profit > 0 && net > 0 ? Math.min(100, profit / net * 100) : 0;
+            return `<div class="bar ${cls}" role="img" aria-label="Net sales ${esc(money(net))}, gross profit ${esc(money(profit))}"><span class="sales" style="width:${width.toFixed(2)}%"><span class="profit" style="width:${fill.toFixed(2)}%"></span></span></div>
+                <div class="mt-1 text-[11px] text-[var(--muted)] num">${esc(money(net))} net sales${Number(r.returns) > 0 ? `, ${esc(money(r.returns))} returned` : ''}</div>`;
+        }
+        function profitCell(r) {
+            if (!isNum(r.gross_profit)) return `<span class="block text-right">${unknownChip()}</span>${isNum(r.costed_gross_profit) && Number(r.costed_gross_profit) !== 0 ? `<span class="block text-right text-[11px] text-[var(--muted)] num">about ${esc(money(r.costed_gross_profit))}</span>` : ''}`;
+            const v = Number(r.gross_profit);
+            return `<span class="block text-right text-[14px] font-extrabold num" style="color:${v < 0 ? 'var(--bad)' : 'var(--good)'}">${esc(money(v))}</span>`;
+        }
+        function marginCell(r) {
+            if (!isNum(r.gross_margin_pct)) return `<span class="block text-right text-[12px] text-[var(--muted)]">${r.gross_margin_display === 'Unknown' ? 'Unknown' : 'n/a'}</span>`;
+            const m = Number(r.gross_margin_pct);
+            return `<span class="block text-right text-[13px] font-bold num" style="color:${m < 0 ? 'var(--bad)' : m < 5 ? 'var(--warn)' : 'var(--ink)'}">${esc(m.toFixed(1))}%</span>`;
+        }
+        function nameCell(r) {
+            if (state.view === 'customers') {
+                const name = String(r.customer_name || '').trim() || 'Unknown customer';
+                return `<span class="block text-[13.5px] font-bold leading-snug truncate" title="${esc(name)}">${esc(name)}</span>
+                    <span class="block text-[11.5px] text-[var(--muted)] truncate">${esc(r.customer_type || 'Customer')}, ${esc(Number(r.invoice_count) || 0)} invoice${Number(r.invoice_count) === 1 ? '' : 's'}</span>`;
+            }
+            const name = String(r.product_name || '').trim() || 'Unknown product';
+            return `<span class="block text-[13.5px] font-bold leading-snug truncate" title="${esc(name)}">${esc(name)}</span>
+                <span class="block text-[11.5px] text-[var(--muted)] truncate">${esc(r.category_name || 'No category')}, ${esc(Number(r.quantity_sold) || 0)} sold</span>`;
+        }
+        function renderRows(rows) {
+            state.rows = rows;
+            const maxSales = Math.max(1, ...rows.map(r => Number(r.net_sales) || 0));
+            const attr = state.view === 'customers' ? 'data-customer-id' : 'data-product-id';
+            document.getElementById('rows').innerHTML = rows.map(r => `
+                <button type="button" class="row" ${attr}="${esc(rowKey(r))}">
+                    <span class="min-w-0">${nameCell(r)}</span>
+                    <span class="c-bar">${profitBar(r, maxSales)}</span>
+                    <span>${profitCell(r)}</span>
+                    <span class="c-margin">${marginCell(r)}</span>
+                    <span class="c-go text-[var(--muted)]"><i data-lucide="chevron-right" class="w-4 h-4"></i></span>
+                </button>`).join('');
+        }
+        function renderPager(pagination, noun) {
+            if (!pagination || !pagination.total_records) return '';
+            const { page, total_pages: totalPages, total_records: total } = pagination;
+            let html = `<div class="flex flex-wrap items-center justify-between gap-2"><p class="text-[12px] text-[var(--muted)] num">${esc(Number(total).toLocaleString('en-US'))} ${esc(noun)}${total === 1 ? '' : 's'}, page ${esc(page)} of ${esc(Math.max(totalPages, 1))}</p>`;
+            if (totalPages > 1) {
+                const start = Math.max(1, Math.min(page - 2, totalPages - 4));
+                const end = Math.min(totalPages, start + 4);
+                const button = (p, label, current) => `<button type="button" data-page="${esc(p)}" class="btn !px-2.5 !py-1 ${current ? '!bg-[var(--ink)] !text-white !border-[var(--ink)]' : ''}"${current ? ' aria-current="page"' : ''} aria-label="${esc(label === String(p) ? `Page ${p}` : `${label} page`)}">${esc(label)}</button>`;
+                html += `<nav class="flex items-center gap-1" aria-label="${esc(noun)} pages">`;
+                if (page > 1) html += button(page - 1, 'Previous', false);
+                for (let p = start; p <= end; p++) html += button(p, String(p), p === page);
+                if (page < totalPages) html += button(page + 1, 'Next', false);
+                html += '</nav>';
+            }
+            return html + '</div>';
+        }
+        function renderCustomerChip(customer) {
+            const chip = document.getElementById('customer-chip');
+            if (!customer) { chip.classList.add('hidden'); chip.innerHTML = ''; return; }
+            chip.innerHTML = `<span class="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[12.5px] font-bold" style="background:#eef2ff;color:var(--accent)">
+                <i data-lucide="user" class="w-3.5 h-3.5"></i>Only products bought by ${esc(customer.customer_name)}
+                <button type="button" data-action="clear-customer" class="rounded-full p-0.5 hover:bg-white" aria-label="Show all products again"><i data-lucide="x" class="w-3.5 h-3.5"></i></button></span>`;
+            chip.classList.remove('hidden');
+        }
+        function showState(kind, message) {
+            const box = document.getElementById('rows');
+            if (kind === 'loading') {
+                box.innerHTML = Array.from({ length: 6 }, () => '<div class="px-5 py-4 border-t border-[#f1f0eb]"><div class="skeleton h-4 w-1/2 mb-2"></div><div class="skeleton h-3 w-1/3"></div></div>').join('');
+                document.getElementById('results-pagination').innerHTML = '';
+            } else if (kind === 'empty') {
+                const noun = VIEWS[state.view].noun;
+                box.innerHTML = `<div class="px-5 py-12 text-center"><p class="text-[14px] font-bold">${state.status === 'unknown' ? `Every ${noun} has a known gross profit.` : `No ${noun}s match.`}</p><p class="mt-1 text-[12.5px] text-[var(--ink-soft)]">${state.q ? 'Clear the search or try a longer period.' : 'Try a longer period.'}</p></div>`;
+                document.getElementById('results-pagination').innerHTML = '';
+            } else if (kind === 'error') {
+                box.innerHTML = `<div class="px-5 py-8 flex flex-wrap items-center justify-between gap-3 text-[13px]" style="color:var(--bad)"><span>${esc(message)}</span><button type="button" data-action="retry" class="btn">Try again</button></div>`;
+                document.getElementById('results-pagination').innerHTML = '';
+            }
+        }
+        function validPeriod() {
+            const error = document.getElementById('period-error');
+            const message = !state.start || !state.end ? 'Choose both a start and an end date.'
+                : state.start > state.end ? 'The start date must be on or before the end date.' : '';
+            error.textContent = message;
+            error.classList.toggle('hidden', !message);
+            return !message;
+        }
+        async function loadReport(options = {}) {
+            if (!validPeriod()) return;
+            const seq = ++state.requestSeq;
+            const params = queryParams();
+            const urlParams = new URLSearchParams(params);
+            urlParams.set('view', state.view);
+            urlParams.set('preset', state.preset);
+            history.replaceState(null, '', `${window.location.pathname}?${urlParams.toString()}`);
+            params.set('page_size', String(PAGE_SIZE));
+            if (options.refresh) params.set('refresh', 'true');
+            showState('loading');
+            const icon = document.getElementById('refresh-icon');
+            icon.classList.add('animate-spin');
+            document.getElementById('error-banner').classList.add('hidden');
+            try {
+                const report = await apiFetch(`/api/customer-profitability/${state.view}?${params.toString()}`);
+                if (seq !== state.requestSeq) return;
+                if (!report.rows.length && report.pagination.total_records > 0 && state.page > 1) {
+                    state.page = 1;  // a stale page number from the URL: go back to the first page
+                    return loadReport(options);
+                }
+                renderHero(report);
+                renderCustomerChip(report.customer);
+                if (!report.rows.length) showState('empty');
+                else {
+                    renderRows(report.rows);
+                    document.getElementById('results-pagination').innerHTML = renderPager(report.pagination, VIEWS[state.view].noun);
+                }
+            } catch (err) {
+                if (seq !== state.requestSeq) return;
+                if (err.status === 404) renderCustomerChip(null);
+                const message = ReportUI.message(err, 'The report could not be loaded.');
+                showState('error', message);
+                const banner = document.getElementById('error-banner');
+                banner.textContent = message;
+                banner.classList.remove('hidden');
+            } finally {
+                if (seq === state.requestSeq) icon.classList.remove('animate-spin');
+                refreshIcons();
+            }
+        }
+
+        // ---------------- Drawer ----------------
+        function figure(label, display, color) {
+            return `<div class="p-4"><dt class="text-[11.5px] text-[var(--ink-soft)]">${esc(label)}</dt><dd class="mt-1 text-[17px] font-extrabold num" style="${color ? `color:${color}` : ''}">${display === 'Unknown' ? unknownChip() : esc(display)}</dd></div>`;
+        }
+        function reasonList(r) {
+            const codes = r.reason_codes || [];
+            if (!codes.length) return '';
+            return `<section class="rounded-2xl p-4 text-[12.5px]" style="background:var(--warn-soft);color:#7c4a0b"><p class="font-bold">Why gross profit is Unknown</p><ul class="mt-1.5 list-disc pl-4 space-y-1">${codes.map(c => `<li>${esc(state.reasonLabels[c] || c)}</li>`).join('')}</ul>${Number(r.uncosted_sales) > 0 ? `<p class="mt-2">Sales with no cost recorded: <b class="num">${esc(r.uncosted_sales_display)}</b></p>` : ''}</section>`;
+        }
+        function drawerSummary(r) {
+            const profitColor = isNum(r.gross_profit) ? (Number(r.gross_profit) < 0 ? 'var(--bad)' : 'var(--good)') : '';
+            return `<dl class="panel grid grid-cols-2 divide-x divide-y divide-[var(--line)]">
+                    ${figure('Net sales', r.net_sales_display)}${figure('Cost of sales', r.cost_of_sales_display)}
+                    ${figure('Gross profit', r.gross_profit_display, profitColor)}${figure('Gross margin', r.gross_margin_display)}
+                </dl>
+                <p class="text-[12px] text-[var(--ink-soft)]">Sales ${esc(r.sales_display)}, returns ${esc(r.returns_display)}. ${esc(Number(r.invoice_count) || 0)} invoices, ${esc(Number(r.quantity_sold) || 0)} units sold${Number(r.quantity_returned) ? `, ${esc(r.quantity_returned)} returned` : ''}. Cost recorded on ${esc(r.cost_coverage_display)}.</p>
+                ${reasonList(r)}`;
+        }
+        function openDrawer(r) {
+            state.openKey = rowKey(r);
+            state.lastFocus = document.activeElement;
+            document.getElementById('drawer-back').hidden = false;
+            const drawer = document.getElementById('drawer');
+            drawer.classList.add('open'); drawer.setAttribute('aria-hidden', 'false');
+            const name = state.view === 'customers' ? (String(r.customer_name || '').trim() || 'Unknown customer') : (String(r.product_name || '').trim() || 'Unknown product');
+            document.getElementById('drawer-title').textContent = name;
+            const meta = state.view === 'customers'
+                ? `${esc(r.customer_type || 'Customer')} / ${esc(r.customer_id || 'Unknown')}${r.phone_display && r.phone_display !== 'Unknown' ? ` / ${esc(r.phone_display)}` : ''}`
+                : `${esc(r.category_name || 'No category')} / ${esc(r.product_id || 'Unknown')}`;
+            document.getElementById('drawer-body').innerHTML = `<p class="text-[12px] text-[var(--muted)]">${meta}</p>${drawerSummary(r)}`
+                + (state.view === 'customers' && r.customer_id ? `<section class="panel overflow-hidden"><div class="px-4 pt-4 pb-2 flex items-center justify-between gap-2"><h4 class="text-[13.5px] font-extrabold">What they bought</h4>
+                    <button type="button" class="btn !py-1.5" data-show-products="${esc(r.customer_id)}">Show all their products</button></div><div id="drawer-products"><div class="p-4 space-y-2"><div class="skeleton h-10 w-full"></div><div class="skeleton h-10 w-full"></div></div></div></section>` : '');
+            document.getElementById('drawer-close').focus();
+            refreshIcons();
+            if (state.view === 'customers' && r.customer_id) loadCustomerProducts(r.customer_id);
+        }
+        async function loadCustomerProducts(id) {
+            const params = new URLSearchParams({ start_date: state.start, end_date: state.end, customer_id: id, sort_by: 'gross_profit', sort_order: 'desc', page: '1', page_size: '8' });
+            try {
+                const report = await apiFetch(`/api/customer-profitability/products?${params}`);
+                if (state.openKey !== id) return;
+                const rows = report.rows || [];
+                const total = report.pagination?.total_records || rows.length;
+                document.getElementById('drawer-products').innerHTML = rows.length ? rows.map(p => {
+                    const v = isNum(p.gross_profit) ? Number(p.gross_profit) : null;
+                    return `<div class="px-4 py-2.5 border-t border-[#f1f0eb] flex items-start justify-between gap-3"><div class="min-w-0"><p class="text-[12.5px] font-bold truncate" title="${esc(p.product_name)}">${esc(String(p.product_name || '').trim())}</p><p class="text-[11px] text-[var(--muted)] num">${esc(Number(p.quantity_sold) || 0)} sold, ${esc(money(p.net_sales))}</p></div>
+                        <div class="text-right shrink-0">${v === null ? unknownChip() : `<p class="text-[12.5px] font-extrabold num" style="color:${v < 0 ? 'var(--bad)' : 'var(--good)'}">${esc(money(v))}</p><p class="text-[11px] text-[var(--muted)] num">${esc(p.gross_margin_display)}</p>`}</div></div>`;
+                }).join('') + (total > rows.length ? `<p class="px-4 py-2.5 border-t border-[#f1f0eb] text-[11.5px] text-[var(--muted)]">Top ${rows.length} of ${Number(total).toLocaleString('en-US')} products by gross profit.</p>` : '')
+                    : '<p class="px-4 py-4 text-[12.5px] text-[var(--muted)]">No product sales in this period.</p>';
+            } catch (err) {
+                if (state.openKey === id) ReportUI.error('drawer-products', ReportUI.message(err, 'Their products could not be loaded.'), () => loadCustomerProducts(id));
+            }
+        }
+        function closeDrawer() {
+            state.openKey = null;
+            document.getElementById('drawer-back').hidden = true;
+            const drawer = document.getElementById('drawer');
+            drawer.classList.remove('open'); drawer.setAttribute('aria-hidden', 'true');
+            state.lastFocus?.focus?.();
+        }
+
+        // ---------------- Bootstrap & events ----------------
+        async function loadBootstrap() {
+            try {
+                const data = await apiFetch('/api/customer-profitability/bootstrap');
+                const meta = data.metadata || {};
+                state.today = meta.default_end_date || isoDate(new Date());
+                state.firstDate = (data.data_range || {}).first_date || '';
+                state.reasonLabels = meta.reason_labels || {};
+                const range = (data.data_range || {}).display;
+                document.getElementById('data-range').textContent = range ? `Sales on record: ${range}` : '';
+                if (meta.disclaimer) document.getElementById('disclaimer-text').textContent = meta.disclaimer;
+                document.getElementById('calculation-text').textContent = meta.calculation_basis || '';
+            } catch (err) {
+                state.today = isoDate(new Date());
+                document.getElementById('calculation-text').textContent = 'Calculation notes could not be loaded.';
+            }
+        }
+        function setView(view, customerId) {
+            if (!VIEWS[view]) return;
+            if (view === state.view && customerId === undefined) return;
+            state.view = view; state.page = 1; state.q = '';
+            if (customerId !== undefined) state.customerId = customerId;
+            if (view === 'customers') state.customerId = '';
+            syncControls(); loadReport();
+        }
+        function bindEvents() {
+            document.getElementById('sidebar-nav-container').addEventListener('click', onSidebarClick);
+            window.addEventListener('resize', debounce(applySidebarState, 150));
+            document.querySelectorAll('[data-preset]').forEach(chip => chip.addEventListener('click', () => {
+                state.preset = chip.dataset.preset;
+                [state.start, state.end] = presetRange(state.preset);
+                state.page = 1; syncControls(); loadReport();
+            }));
+            ['start-date', 'end-date'].forEach(id => document.getElementById(id).addEventListener('change', () => {
+                state.start = document.getElementById('start-date').value;
+                state.end = document.getElementById('end-date').value;
+                state.preset = 'custom'; state.page = 1; syncControls(); loadReport();
+            }));
+            const search = document.getElementById('search-input');
+            const runSearch = () => { state.q = search.value.trim().slice(0, 100); state.page = 1; loadReport(); };
+            const debounced = debounce(runSearch, 350);
+            search.addEventListener('input', debounced);
+            search.addEventListener('keydown', e => { if (e.key === 'Enter') { debounced.cancel(); runSearch(); } });
+            document.getElementById('sort-filter').addEventListener('change', e => { state.sort = e.target.value; state.page = 1; syncControls(); loadReport(); });
+            document.querySelectorAll('[data-lens]').forEach(b => b.addEventListener('click', () => {
+                const lens = LENSES[b.dataset.lens];
+                state.sort = lens.sort; state.status = lens.status; state.page = 1;
+                syncControls(); loadReport();
+            }));
+            document.getElementById('refresh-button').addEventListener('click', () => loadReport({ refresh: true }));
+            const tabs = [...document.querySelectorAll('[role="tab"]')];
+            tabs.forEach(tab => {
+                tab.addEventListener('click', () => setView(tab.dataset.view));
+                tab.addEventListener('keydown', e => {
+                    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+                    const next = tabs[(tabs.indexOf(tab) + 1) % tabs.length];
+                    next.focus(); setView(next.dataset.view);
+                });
+            });
+            document.getElementById('customer-chip').addEventListener('click', e => {
+                if (e.target.closest('[data-action="clear-customer"]')) { state.customerId = ''; state.page = 1; syncControls(); loadReport(); }
+            });
+            document.getElementById('results-region').addEventListener('click', e => {
+                const pageButton = e.target.closest('button[data-page]');
+                if (pageButton) {
+                    state.page = Number(pageButton.dataset.page) || 1;
+                    loadReport();
+                    document.getElementById('results-heading').scrollIntoView({ block: 'start' });
+                    return;
+                }
+                if (e.target.closest('[data-action="retry"]')) { loadReport(); return; }
+                const row = e.target.closest('button[data-customer-id], button[data-product-id]');
+                if (row) {
+                    const key = row.dataset.customerId ?? row.dataset.productId;
+                    const r = state.rows.find(x => String(rowKey(x)) === key);
+                    if (r) openDrawer(r);
+                }
+            });
+            document.getElementById('drawer-body').addEventListener('click', e => {
+                const b = e.target.closest('[data-show-products]');
+                if (!b) return;
+                const id = b.dataset.showProducts;
+                closeDrawer();
+                setView('products', id);
+                document.getElementById('tab-products').focus();
+            });
+            document.getElementById('drawer-close').addEventListener('click', closeDrawer);
+            document.getElementById('drawer-back').addEventListener('click', closeDrawer);
+            document.addEventListener('keydown', e => { if (e.key === 'Escape' && state.openKey !== null) closeDrawer(); });
+        }
+        async function init() {
+            applySidebarState();
+            bindEvents();
+            loadSidebarMenus();
+            await loadBootstrap();
+            readStateFromUrl();
+            syncControls();
+            await loadReport();
+        }
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+    <script src="/static/ai_assistant.js?v=8"></script>
+</body>
+</html>

@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Customer Gifts — pick new and loyal customers to thank with a gift, and keep a record of what was given.">
+    <title>Customer Gifts — Printer Analytics</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Bengali:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --ink: #0f172a; --ink-soft: #475569; --muted: #8a94a6; --paper: #f6f5f1; --surface: #ffffff; --line: #e7e5df; --soft: #faf9f6;
+            --accent: #2f5bea; --good: #0f8a5f; --good-soft: #e8f6ef; --bad: #c2413a; --bad-soft: #fdecea; --warn: #b45309; --warn-soft: #fdf3e3;
+            --gift: #b4237a; --gift-soft: #fcebf4;
+            --ease: cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        body { font-family: 'Plus Jakarta Sans', 'Noto Sans Bengali', system-ui, sans-serif; background: var(--paper); color: var(--ink); }
+        .num { font-variant-numeric: tabular-nums; }
+        .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; }
+        .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12.5px; font-weight: 700; border-radius: 12px; padding: 8px 13px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); transition: background .2s, transform .15s var(--ease); white-space: nowrap; }
+        .btn:hover { background: #f1f0eb; }
+        .btn:active { transform: scale(.97); }
+        .btn:disabled { opacity: .5; cursor: not-allowed; }
+        .btn-gift { background: var(--gift); color: #fff; border-color: var(--gift); }
+        .btn-gift:hover { background: #95195f; }
+        .btn:focus-visible, .tab:focus-visible, .row-main:focus-visible, .field:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+        .field { width: 100%; font-size: 13px; border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; background: var(--surface); color: var(--ink); }
+        .tag { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
+        .tag-gift { background: var(--gift-soft); color: var(--gift); }
+        .tag-plain { background: #f1f0eb; color: var(--ink-soft); }
+
+        /* The three jobs on this page, as large tabs */
+        .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+        .tab { text-align: left; padding: 16px 18px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); }
+        .tab:hover { border-color: #cfccc3; }
+        .tab[aria-selected="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+        .tab .count { font-size: 30px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; }
+        .tab .ask { font-size: 13px; font-weight: 700; margin-top: 8px; }
+        .tab .hint { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+        .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 14px 20px; border-top: 1px solid #f1f0eb; transition: background .15s; }
+        .row:hover { background: var(--soft); }
+        .row-main { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(180px, 1.2fr) 150px; gap: 18px; align-items: center; text-align: left; width: 100%; }
+        .spend { height: 8px; border-radius: 4px; background: #ebe9e3; overflow: hidden; }
+        .spend > span { display: block; height: 100%; background: var(--gift); opacity: .75; border-radius: 4px; }
+        .skeleton { position: relative; overflow: hidden; background: #ebe9e3; border-radius: 8px; }
+        .skeleton::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent); animation: shimmer 1.4s infinite; }
+        @keyframes shimmer { 100% { transform: translateX(100%); } }
+
+        .drawer-back { position: fixed; inset: 0; z-index: 62; background: rgba(15,23,42,.4); }
+        .drawer-back[hidden] { display: none; }
+        .drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 63; width: min(540px, 100%); background: var(--paper); overflow-y: auto; box-shadow: -30px 0 60px -30px rgba(15,23,42,.45); transform: translateX(100%); transition: transform .35s var(--ease); }
+        .drawer.open { transform: translateX(0); }
+        .toast { position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); z-index: 70; border-radius: 12px; padding: 10px 16px; font-size: 13px; font-weight: 700; color: #fff; background: var(--ink); }
+        .toast[hidden] { display: none; }
+
+        .sidebar-scroll::-webkit-scrollbar { width: 4px; }
+        .sidebar-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 4px; }
+        .sidebar-nav-item { transition: all 0.15s ease; }
+        .sidebar-nav-item:hover { background: rgba(255,255,255,0.08); }
+        @media (max-width: 1023px) {
+            .sidebar-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 40; display: none; }
+            .sidebar-overlay.active { display: block; }
+        }
+        @media (max-width: 767px) {
+            .tabs { grid-template-columns: 1fr; gap: 8px; }
+            .tab { padding: 12px 14px; display: flex; align-items: baseline; gap: 12px; }
+            .tab .count { font-size: 22px; min-width: 56px; }
+            .tab .ask { margin-top: 0; }
+            .row { padding: 14px 16px; }
+            .row-main { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+            .row .truncate { white-space: normal; }
+        }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+    </style>
+    <script src="/static/report_state.js?v=1"></script>
+</head>
+<body class="min-h-screen antialiased">
+
+    <!-- ===== SIDEBAR ===== -->
+    <aside id="sidebar" class="fixed top-0 left-0 z-50 h-screen w-64 bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white flex flex-col transition-all duration-300 ease-in-out -translate-x-full lg:translate-x-0 shadow-2xl" aria-label="Main navigation">
+        <div class="h-16 flex items-center justify-between px-5 border-b border-white/10 shrink-0">
+            <div class="flex items-center gap-3 overflow-hidden">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-500 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/25 shrink-0"><i data-lucide="printer" class="w-5 h-5"></i></div>
+                <div class="overflow-hidden">
+                    <h1 class="font-bold text-sm leading-tight truncate">Printer Analytics</h1>
+                    <p class="text-[10px] text-slate-400 truncate">Fleet Ops &amp; Intelligence</p>
+                </div>
+            </div>
+            <button onclick="toggleSidebar()" class="lg:hidden text-slate-400 hover:text-white p-1 rounded-lg" aria-label="Close menu"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <nav id="sidebar-nav-container" class="flex-1 overflow-y-auto sidebar-scroll py-4 px-3 space-y-1">
+            <div class="px-3 py-4 text-xs text-slate-500 flex items-center gap-2"><i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Loading menus…</span></div>
+        </nav>
+        <div class="p-3 border-t border-white/10 shrink-0">
+            <a href="/logout" class="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-xl bg-white/5 hover:bg-rose-600/80 text-slate-300 hover:text-white transition text-xs font-semibold border border-white/10"><i data-lucide="log-out" class="w-3.5 h-3.5"></i><span>Sign Out</span></a>
+        </div>
+    </aside>
+    <div id="sidebar-overlay" class="sidebar-overlay" onclick="toggleSidebar()"></div>
+
+    <!-- ===== MAIN ===== -->
+    <div id="main-content" class="transition-all duration-300 ease-in-out lg:ml-64 min-h-screen flex flex-col">
+        <header class="sticky top-0 z-30 backdrop-blur bg-[rgba(246,245,241,.85)] border-b border-[var(--line)]">
+            <div class="px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <button onclick="toggleSidebar()" class="btn !p-2" aria-label="Toggle menu"><i data-lucide="menu" class="w-5 h-5"></i></button>
+                    <nav class="hidden sm:flex items-center gap-2 text-xs text-[var(--ink-soft)]" aria-label="Breadcrumb">
+                        <a href="/" class="hover:text-[var(--ink)]">Dashboard</a><i data-lucide="chevron-right" class="w-3 h-3 text-[var(--muted)]"></i>
+                        <span>Customer Insights</span><i data-lucide="chevron-right" class="w-3 h-3 text-[var(--muted)]"></i>
+                        <span class="font-bold text-[var(--ink)]">Customer Gifts</span>
+                    </nav>
+                </div>
+                <button id="refresh-button" type="button" class="btn" aria-label="Reload"><i id="refresh-icon" data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Refresh</span></button>
+            </div>
+        </header>
+
+        <main class="flex-1 px-4 sm:px-6 lg:px-8 py-7 max-w-[1400px] w-full mx-auto space-y-6">
+            <section aria-labelledby="hero-title" class="max-w-4xl">
+                <h2 id="hero-title" class="text-[30px] sm:text-[34px] font-extrabold tracking-tight leading-[1.1]">Who should get a Customer Gift?</h2>
+                <p id="hero-sub" class="mt-2 text-[14px] text-[var(--ink-soft)]"><span class="skeleton inline-block w-80 h-4 align-middle"></span></p>
+            </section>
+
+            <div id="error-banner" role="alert" class="hidden rounded-2xl px-4 py-3 text-[13px] font-semibold" style="background:var(--bad-soft);color:var(--bad);border:1px solid #f5c9c5"></div>
+
+            <div class="tabs" role="tablist" aria-label="Show">
+                <button type="button" class="tab" role="tab" data-tab="new" aria-selected="true"><div class="count num" style="color:var(--gift)" data-count="new">–</div><div><div class="ask">Welcome gift</div><div class="hint" id="new-hint">New customers, first purchase in the last 90 days</div></div></button>
+                <button type="button" class="tab" role="tab" data-tab="repeat" aria-selected="false"><div class="count num" style="color:var(--accent)" data-count="repeat">–</div><div><div class="ask">Thank-you gift</div><div class="hint">Regular customers, biggest buyers first</div></div></button>
+                <button type="button" class="tab" role="tab" data-tab="history" aria-selected="false"><div class="count num text-[var(--ink-soft)]" data-count="history">–</div><div><div class="ask">Gift History</div><div class="hint">Every gift already given</div></div></button>
+            </div>
+
+            <section class="panel overflow-hidden" id="results-region" aria-labelledby="results-heading">
+                <div class="px-5 pt-5 pb-4 flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3">
+                    <div>
+                        <h3 id="results-heading" class="text-[16px] font-extrabold">Welcome gift</h3>
+                        <p id="results-sub" class="text-[12.5px] text-[var(--ink-soft)] mt-0.5"></p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <input id="search-input" type="search" maxlength="100" placeholder="Search name, phone or ID" class="field !w-full sm:!w-60" aria-label="Search">
+                        <select id="sort-filter" class="field !w-auto" aria-label="Sort">
+                            <option value="total_purchase_amount:desc">Spent the most</option>
+                            <option value="order_count:desc">Most orders</option>
+                            <option value="distinct_purchase_days:desc">Came in on the most days</option>
+                            <option value="last_purchase_date:desc">Bought most recently</option>
+                            <option value="first_purchase_date:desc">Newest customers first</option>
+                            <option value="customer_name:asc">Name A–Z</option>
+                        </select>
+                    </div>
+                </div>
+                <div id="rows" aria-live="polite"></div>
+                <div id="results-pagination" class="px-5 py-3 border-t border-[#f1f0eb]"></div>
+            </section>
+            <p class="text-[11.5px] text-[var(--muted)] max-w-3xl">Spending and order counts come from recorded invoices. This page only suggests and records gifts; it never sends anything to customers.</p>
+        </main>
+        <footer class="text-center py-5 text-[11.5px] text-[var(--muted)]">Printer Analytics</footer>
+    </div>
+
+    <!-- Drawer -->
+    <div id="drawer-back" class="drawer-back" hidden></div>
+    <aside id="drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" aria-hidden="true">
+        <div class="sticky top-0 z-10 bg-[rgba(246,245,241,.92)] backdrop-blur px-5 py-4 flex items-start justify-between gap-3 border-b border-[var(--line)]">
+            <div class="min-w-0"><h3 id="drawer-title" class="text-[16px] font-extrabold leading-snug">Customer</h3><p id="drawer-sub" class="text-[12px] text-[var(--muted)] mt-0.5"></p></div>
+            <button id="drawer-close" type="button" class="btn !p-2" aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+        <div id="drawer-body" class="p-5 space-y-5"></div>
+    </aside>
+    <div id="toast" class="toast" role="status" hidden></div>
+
+    <script>
+        const isAdminUser = {{ 'true' if user and user.role and (user.role|trim|lower) == 'admin' else 'false' }};
+
+        // ---------------- Helpers ----------------
+        function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+        function refreshIcons() { if (window.lucide) lucide.createIcons(); }
+        function debounce(fn, wait) { let t; const d = (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), wait); }; d.cancel = () => clearTimeout(t); return d; }
+        const isNum = v => v !== null && v !== undefined && v !== '' && !Number.isNaN(Number(v));
+        const fmt = n => Math.round(Number(n) || 0).toLocaleString('en-US');
+        function money(amount) {
+            if (!isNum(amount)) return 'Unknown';
+            const v = Math.abs(Number(amount));
+            if (v >= 10000000) return `৳${(v / 10000000).toFixed(2)} Cr`;
+            if (v >= 100000) return `৳${(v / 100000).toFixed(2)} Lakh`;
+            return `৳${Math.round(v).toLocaleString('en-US')}`;
+        }
+        function dateLabel(iso) {
+            const d = iso ? new Date(String(iso).slice(0, 10) + 'T00:00:00') : null;
+            return d && !isNaN(d) ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+        }
+        async function apiFetch(url, options = {}) {
+            const response = await fetch(url, { headers: { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}) }, ...options });
+            if (response.status === 401) { window.location.href = '/login'; throw new Error('Please sign in again.'); }
+            let body = {};
+            try { body = await response.json(); } catch (err) { body = {}; }
+            if (!response.ok || body.success === false) {
+                const error = new Error(typeof body.message === 'string' ? body.message : `The request failed (${response.status}).`);
+                error.status = response.status;
+                throw error;
+            }
+            return body;
+        }
+        // Phone fields can hold two numbers ("017…, 018…"); call the first one, digits only.
+        function callLink(phone, name) {
+            const tel = String(phone || '').split(/[,/]/)[0].replace(/[^0-9+]/g, '');
+            return tel.length >= 7 ? `<a class="btn !py-1.5" href="tel:${esc(tel)}" aria-label="Call ${esc(name)}"><i data-lucide="phone" class="w-3.5 h-3.5"></i>Call</a>` : '';
+        }
+        function toast(text) { const t = document.getElementById('toast'); t.textContent = text; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3000); }
+
+        // ---------------- Sidebar ----------------
+        let isSidebarCollapsed = localStorage.getItem('sidebar_collapsed') === 'true';
+        let isMobileSidebarOpen = false;
+        function applySidebarState() {
+            const sidebar = document.getElementById('sidebar');
+            const main = document.getElementById('main-content');
+            const overlay = document.getElementById('sidebar-overlay');
+            if (window.innerWidth >= 1024) {
+                overlay.classList.remove('active');
+                sidebar.classList.toggle('lg:-translate-x-full', isSidebarCollapsed);
+                sidebar.classList.toggle('lg:translate-x-0', !isSidebarCollapsed);
+                main.classList.toggle('lg:ml-0', isSidebarCollapsed);
+                main.classList.toggle('lg:ml-64', !isSidebarCollapsed);
+            } else {
+                main.classList.remove('lg:ml-0'); main.classList.add('lg:ml-64');
+                sidebar.classList.toggle('translate-x-0', isMobileSidebarOpen);
+                sidebar.classList.toggle('-translate-x-full', !isMobileSidebarOpen);
+                overlay.classList.toggle('active', isMobileSidebarOpen);
+            }
+        }
+        function toggleSidebar() {
+            if (window.innerWidth >= 1024) { isSidebarCollapsed = !isSidebarCollapsed; localStorage.setItem('sidebar_collapsed', isSidebarCollapsed); }
+            else { isMobileSidebarOpen = !isMobileSidebarOpen; }
+            applySidebarState();
+        }
+        async function loadSidebarMenus() {
+            const container = document.getElementById('sidebar-nav-container');
+            try {
+                const menus = await apiFetch('/api/menus');
+                if (!menus || !menus.length) { container.innerHTML = '<p class="p-4 text-xs text-slate-500 text-center">No menus found</p>'; return; }
+                const path = window.location.pathname;
+                const isCurrent = url => url === path || (path.endsWith('customer-gifts') && String(url || '').endsWith('customer-gifts'));
+                const sections = {};
+                menus.forEach(m => { (sections[m.section || 'General'] ||= []).push(m); });
+                let html = '';
+                for (const [title, items] of Object.entries(sections)) {
+                    html += `<p class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-3 mt-4 mb-2 first:mt-1">${esc(title)}</p>`;
+                    items.forEach((m, idx) => {
+                        const subs = m.submenus || [];
+                        if (subs.length) {
+                            const open = subs.some(s => isCurrent(s.url));
+                            const id = `menu-${Number(m.id) || idx}`;
+                            html += `<div><button type="button" data-menu-toggle="${id}" aria-expanded="${open}" class="sidebar-nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-lg ${open ? 'text-white bg-white/10' : 'text-slate-300 hover:text-white'}">
+                                <span class="flex items-center gap-3 overflow-hidden"><span class="w-8 h-8 rounded-lg ${open ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400'} flex items-center justify-center shrink-0"><i data-lucide="${esc(m.icon || 'folder')}" class="w-4 h-4"></i></span><span class="truncate text-xs ${open ? 'font-bold' : 'font-medium'}">${esc(m.title)}</span></span>
+                                <i id="${id}-arrow" data-lucide="chevron-right" class="w-4 h-4 text-slate-400 transition-transform ${open ? 'rotate-90' : ''}"></i></button>
+                                <div id="${id}-submenu" class="space-y-1 pl-4 pr-1 mt-1 border-l-2 border-slate-800 ml-4 ${open ? '' : 'hidden'}">${subs.map(s => {
+                                    const active = isCurrent(s.url);
+                                    return `<a href="${esc(s.url)}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition ${active ? 'bg-blue-600 text-white font-bold' : 'text-slate-400 hover:text-white hover:bg-white/5'}"><i data-lucide="${esc(s.icon || 'circle')}" class="w-2.5 h-2.5 shrink-0"></i><span class="truncate">${esc(s.title)}</span></a>`;
+                                }).join('')}</div></div>`;
+                        } else {
+                            const active = isCurrent(m.url);
+                            html += `<a href="${esc(m.url)}" class="sidebar-nav-item flex items-center gap-3 px-3 py-2.5 rounded-lg ${active ? 'text-white font-bold bg-white/10' : 'text-slate-400 hover:text-white'}"><span class="w-8 h-8 rounded-lg ${active ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400'} flex items-center justify-center shrink-0"><i data-lucide="${esc(m.icon || 'circle')}" class="w-4 h-4"></i></span><span class="truncate text-xs">${esc(m.title)}</span></a>`;
+                        }
+                    });
+                }
+                container.innerHTML = html;
+                refreshIcons();
+            } catch (err) {
+                container.innerHTML = '<p class="px-3 py-4 text-xs text-slate-400">Menus could not be loaded.</p>';
+            }
+        }
+        document.getElementById('sidebar-nav-container').addEventListener('click', e => {
+            const btn = e.target.closest('[data-menu-toggle]');
+            if (!btn) return;
+            const id = btn.dataset.menuToggle;
+            const open = document.getElementById(`${id}-submenu`).classList.toggle('hidden') === false;
+            btn.setAttribute('aria-expanded', String(open));
+            document.getElementById(`${id}-arrow`)?.classList.toggle('rotate-90', open);
+        });
+
+        // ---------------- State ----------------
+        const PAGE_SIZE = 25;
+        const GIFT_IDEAS = ['Calendar', 'Diary', 'Pen set', 'Coffee mug', 'Sweets box', 'Eid gift'];
+        const TABS = {
+            new: { title: 'Welcome gift', sub: 'Customers whose First Recorded Purchase is in the last 90 days. A small welcome gift makes them come back.' },
+            repeat: { title: 'Thank-you gift', sub: 'Customers who keep buying from you. Thank your biggest buyers first.' },
+            history: { title: 'Gift History', sub: 'Every gift recorded, newest first.' },
+        };
+        const state = { tab: 'new', q: '', sort: 'total_purchase_amount:desc', page: 1, requestSeq: 0, rows: [], openId: null, detail: null, lastFocus: null, dateRange: null };
+
+        function readStateFromUrl() {
+            const p = new URLSearchParams(window.location.search);
+            if (TABS[p.get('tab')]) state.tab = p.get('tab');
+            const sort = p.get('sort_by') ? `${p.get('sort_by')}:${p.get('sort_order') || 'desc'}` : null;
+            if (sort && [...document.querySelectorAll('#sort-filter option')].some(o => o.value === sort)) state.sort = sort;
+            state.q = (p.get('q') || '').slice(0, 100);
+            state.page = Math.max(1, parseInt(p.get('page') || '1', 10) || 1);
+        }
+        function syncControls() {
+            document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === state.tab)));
+            document.getElementById('search-input').value = state.q;
+            document.getElementById('search-input').placeholder = state.tab === 'history' ? 'Search customer, gift or note' : 'Search name, phone or ID';
+            const sort = document.getElementById('sort-filter');
+            sort.value = state.sort;
+            sort.classList.toggle('hidden', state.tab === 'history');
+            document.getElementById('results-heading').textContent = TABS[state.tab].title;
+            document.getElementById('results-sub').textContent = TABS[state.tab].sub;
+        }
+
+        // ---------------- Counts and hero ----------------
+        async function loadCounts() {
+            const [suggest, gifts] = await Promise.all([
+                apiFetch('/api/customer-gifts/customers?page=1&page_size=1'),
+                apiFetch('/api/customer-gifts/gifts?page=1&page_size=1'),
+            ]);
+            const s = suggest.summary || {};
+            const given = Number(gifts.pagination?.total_records ?? gifts.gift_count) || 0;
+            document.querySelector('[data-count="new"]').textContent = fmt(s.new_customers_total);
+            document.querySelector('[data-count="repeat"]').textContent = fmt(s.repeat_customers_total);
+            document.querySelector('[data-count="history"]').textContent = fmt(given);
+            state.dateRange = suggest.date_range || null;
+            const nr = (suggest.date_range || {}).new_customers;
+            if (nr && nr.first_purchase_from) document.getElementById('new-hint').textContent = `First purchase since ${dateLabel(nr.first_purchase_from)}`;
+            document.getElementById('hero-sub').textContent = `${fmt(s.new_customers_total)} new customers made their first purchase recently, and ${fmt(s.repeat_customers_total)} regulars keep coming back. ${given ? `${fmt(given)} gifts recorded so far.` : 'No gift has been recorded yet.'} ${isAdminUser ? 'Open a customer to record a gift.' : 'Only an Admin can record gifts.'}`;
+        }
+
+        // ---------------- Rows ----------------
+        function renderCustomers(rows) {
+            state.rows = rows;
+            const max = Math.max(1, ...rows.map(r0 => Number(r0.total_purchase_amount) || 0));
+            document.getElementById('rows').innerHTML = rows.map(cust => {
+                const name = String(cust.customer_name || '').trim() || 'Unknown customer';
+                const amt = Number(cust.total_purchase_amount) || 0;
+                const since = state.tab === 'new' ? `First Recorded Purchase ${dateLabel(cust.first_purchase_date)}` : `Customer since ${dateLabel(cust.first_purchase_date)}`;
+                return `<div class="row">
+                    <button type="button" class="row-main" data-customer-id="${esc(cust.customer_id)}">
+                        <span class="min-w-0"><span class="block text-[13.5px] font-bold leading-snug truncate" title="${esc(name)}">${esc(name)}</span>
+                            <span class="block text-[11.5px] text-[var(--muted)] truncate">${esc(since)}</span></span>
+                        <span><span class="spend block"><span style="width:${(amt / max * 100).toFixed(1)}%"></span></span>
+                            <span class="mt-1 block text-[11.5px] text-[var(--ink-soft)] num">${esc(fmt(cust.order_count))} order${Number(cust.order_count) === 1 ? '' : 's'} on ${esc(fmt(cust.distinct_purchase_days))} day${Number(cust.distinct_purchase_days) === 1 ? '' : 's'}, last ${esc(dateLabel(cust.last_purchase_date))}</span></span>
+                        <span class="block md:text-right text-[14px] font-extrabold num">${esc(money(amt))}</span>
+                    </button>
+                    <span>${callLink(cust.phone, name)}</span>
+                </div>`;
+            }).join('');
+            refreshIcons();
+        }
+        function renderGifts(gifts) {
+            state.rows = [];
+            document.getElementById('rows').innerHTML = gifts.map(g => {
+                const name = String(g.customer_name || '').trim() || g.customer_id || 'Unknown customer';
+                return `<div class="row">
+                    <button type="button" class="row-main" data-customer-id="${esc(g.customer_id)}">
+                        <span class="min-w-0"><span class="flex items-center gap-2"><span class="tag tag-gift"><i data-lucide="gift" class="w-3 h-3"></i>${esc(g.gift_name)}</span></span>
+                            <span class="mt-1 block text-[13px] font-bold truncate">${esc(name)}</span></span>
+                        <span class="text-[12px] text-[var(--ink-soft)] min-w-0"><span class="block truncate">${esc(g.note || 'No note')}</span></span>
+                        <span><span class="block md:text-right text-[13px] font-bold">${esc(dateLabel(g.gift_date) || 'No date')}</span><span class="block md:text-right text-[11px] text-[var(--muted)]">by ${esc(g.recorded_by_username || 'Unknown')}</span></span>
+                    </button>
+                    <span>${callLink(g.phone, name)}</span>
+                </div>`;
+            }).join('');
+            refreshIcons();
+        }
+        function renderPager(pg, noun) {
+            const total = Number(pg.total_records) || 0, page = Number(pg.page) || 1, pages = Number(pg.total_pages) || 1;
+            if (!total) return '';
+            let html = `<div class="flex flex-wrap items-center justify-between gap-2"><p class="text-[12px] text-[var(--muted)] num">${esc(fmt(total))} ${esc(noun)}${total === 1 ? '' : 's'}, page ${esc(page)} of ${esc(pages)}</p>`;
+            if (pages > 1) {
+                const start = Math.max(1, Math.min(page - 2, pages - 4)), end = Math.min(pages, start + 4);
+                const button = (p, label, current) => `<button type="button" data-page="${esc(p)}" class="btn !px-2.5 !py-1 ${current ? '!bg-[var(--ink)] !text-white !border-[var(--ink)]' : ''}"${current ? ' aria-current="page"' : ''}>${esc(label)}</button>`;
+                html += '<nav class="flex items-center gap-1" aria-label="Pages">';
+                if (page > 1) html += button(page - 1, 'Previous', false);
+                for (let p = start; p <= end; p++) html += button(p, String(p), p === page);
+                if (page < pages) html += button(page + 1, 'Next', false);
+                html += '</nav>';
+            }
+            return html + '</div>';
+        }
+        function showState(kind, message) {
+            const box = document.getElementById('rows');
+            document.getElementById('results-pagination').innerHTML = '';
+            if (kind === 'loading') box.innerHTML = Array.from({ length: 5 }, () => '<div class="px-5 py-4 border-t border-[#f1f0eb]"><div class="skeleton h-4 w-1/2 mb-2"></div><div class="skeleton h-3 w-1/3"></div></div>').join('');
+            else if (kind === 'empty') {
+                const text = state.tab === 'history'
+                    ? (state.q ? 'No gift matches that search.' : 'No gift has been recorded yet. Open a customer in Welcome gift or Thank-you gift to record one.')
+                    : (state.q ? 'No customer matches that search.' : 'No customers in this group.');
+                box.innerHTML = `<div class="px-5 py-12 text-center"><i data-lucide="gift" class="w-9 h-9 mx-auto" style="color:var(--gift)"></i><p class="mt-3 text-[14px] font-bold max-w-md mx-auto">${esc(text)}</p></div>`;
+            } else if (kind === 'error') box.innerHTML = `<div class="px-5 py-8 flex flex-wrap items-center justify-between gap-3 text-[13px]" style="color:var(--bad)"><span>${esc(message)}</span><button type="button" data-action="retry" class="btn">Try again</button></div>`;
+            refreshIcons();
+        }
+        async function loadReport() {
+            const seq = ++state.requestSeq;
+            const urlParams = new URLSearchParams({ tab: state.tab, page: String(state.page) });
+            if (state.q) urlParams.set('q', state.q);
+            history.replaceState(null, '', `${window.location.pathname}?${urlParams.toString()}`);
+            showState('loading');
+            document.getElementById('refresh-icon').classList.add('animate-spin');
+            try {
+                if (state.tab === 'history') {
+                    const p = new URLSearchParams({ page: String(state.page), page_size: String(PAGE_SIZE) });
+                    if (state.q) p.set('search', state.q);
+                    const res = await apiFetch(`/api/customer-gifts/gifts?${p}`);
+                    if (seq !== state.requestSeq) return;
+                    const gifts = res.gifts || [];
+                    if (!gifts.length) showState('empty');
+                    else { renderGifts(gifts); document.getElementById('results-pagination').innerHTML = renderPager(res.pagination || {}, 'gift'); }
+                } else {
+                    const [sortBy, sortOrder] = state.sort.split(':');
+                    const p = new URLSearchParams({ group: state.tab, sort_by: sortBy, sort_order: sortOrder, page: String(state.page), page_size: String(PAGE_SIZE) });
+                    if (state.q) p.set('search', state.q);
+                    const res = await apiFetch(`/api/customer-gifts/customers?${p}`);
+                    if (seq !== state.requestSeq) return;
+                    const group = state.tab === 'new' ? res.new_customers : res.repeat_customers;
+                    const rows = (group || {}).rows || [];
+                    if (!rows.length && ((group || {}).pagination?.total_records || 0) > 0 && state.page > 1) { state.page = 1; return loadReport(); }
+                    if (!rows.length) showState('empty');
+                    else { renderCustomers(rows); document.getElementById('results-pagination').innerHTML = renderPager(group.pagination || {}, 'customer'); }
+                }
+            } catch (err) {
+                if (seq !== state.requestSeq) return;
+                showState('error', ReportUI.message(err, 'This list could not be loaded.'));
+            } finally {
+                if (seq === state.requestSeq) document.getElementById('refresh-icon').classList.remove('animate-spin');
+                refreshIcons();
+            }
+        }
+
+        // ---------------- Drawer ----------------
+        function giftForm() {
+            const today = new Date().toISOString().slice(0, 10);
+            return `<form id="gift-form" class="panel p-4 space-y-3" novalidate>
+                <h4 class="text-[13.5px] font-extrabold">Record a gift</h4>
+                <label class="block"><span class="text-[12.5px] font-bold">What was given</span><input name="gift_name" required maxlength="150" class="field mt-1" placeholder="e.g. Calendar"></label>
+                <div class="flex flex-wrap gap-1.5" role="group" aria-label="Gift ideas">${GIFT_IDEAS.map(g => `<button type="button" class="btn !py-1 !px-2.5 !text-[11.5px]" data-idea="${esc(g)}">${esc(g)}</button>`).join('')}</div>
+                <label class="block"><span class="text-[12.5px] font-bold">Date given</span><input name="gift_date" type="date" class="field mt-1" value="${esc(today)}" max="${esc(today)}"></label>
+                <label class="block"><span class="text-[12.5px] font-bold">Note</span><input name="note" maxlength="500" class="field mt-1" placeholder="e.g. Handed over at the shop"></label>
+                <p id="gift-error" class="hidden text-[12.5px] font-semibold" style="color:var(--bad)" role="alert"></p>
+                <div class="flex justify-end"><button type="submit" class="btn btn-gift"><i data-lucide="gift" class="w-3.5 h-3.5"></i>Record gift</button></div>
+            </form>`;
+        }
+        function renderDetail() {
+            const d = state.detail;
+            const cust = d.customer || {};
+            const ps = cust.purchase_summary || {};
+            const gifts = d.gifts || [];
+            const name = String(cust.customer_name || '').trim() || 'Unknown customer';
+            document.getElementById('drawer-title').textContent = name;
+            document.getElementById('drawer-sub').textContent = cust.customer_id || '';
+            const last = gifts[0];
+            document.getElementById('drawer-body').innerHTML = `
+                <section class="panel p-4 space-y-1.5 text-[12.5px]">
+                    <div class="flex items-center justify-between gap-2"><span class="font-bold num">${esc(cust.phone || 'No phone')}</span>${callLink(cust.phone, name)}</div>
+                    <p class="text-[var(--ink-soft)]">${esc(cust.address || 'No address')}</p>
+                </section>
+                ${last ? `<div class="rounded-2xl p-4 text-[13px] font-bold" style="background:var(--gift-soft);color:var(--gift)">Last gift: ${esc(last.gift_name)} on ${esc(dateLabel(last.gift_date) || 'an unknown date')}.</div>`
+                    : '<div class="rounded-2xl p-4 text-[13px] font-bold" style="background:var(--surface);border:1px solid var(--line)">Has not received a gift yet.</div>'}
+                <dl class="panel grid grid-cols-2 divide-x divide-y divide-[var(--line)]">
+                    <div class="p-4"><dt class="text-[11.5px] text-[var(--ink-soft)]">Bought in total</dt><dd class="mt-1 text-[17px] font-extrabold num">${ps.has_sales_history ? esc(money(ps.total_purchase_amount)) : 'Nothing'}</dd></div>
+                    <div class="p-4"><dt class="text-[11.5px] text-[var(--ink-soft)]">Orders</dt><dd class="mt-1 text-[17px] font-extrabold num">${esc(fmt(ps.order_count))}</dd><dd class="text-[11px] text-[var(--muted)] num">on ${esc(fmt(ps.distinct_purchase_days))} days</dd></div>
+                    <div class="p-4"><dt class="text-[11.5px] text-[var(--ink-soft)]">First Recorded Purchase</dt><dd class="mt-1 text-[14px] font-extrabold">${esc(dateLabel(ps.first_purchase_date) || 'Unknown')}</dd></div>
+                    <div class="p-4"><dt class="text-[11.5px] text-[var(--ink-soft)]">Last purchase</dt><dd class="mt-1 text-[14px] font-extrabold">${esc(dateLabel(ps.last_purchase_date) || 'Unknown')}</dd></div>
+                </dl>
+                ${isAdminUser ? giftForm() : '<p class="text-[12.5px] text-[var(--muted)]">Only an Admin can record gifts.</p>'}
+                <section class="panel overflow-hidden"><h4 class="px-4 pt-4 pb-2 text-[13.5px] font-extrabold">Gift History</h4>
+                    ${gifts.length ? gifts.map(g => `<div class="px-4 py-2.5 border-t border-[#f1f0eb] flex items-start justify-between gap-3 text-[12.5px]"><div class="min-w-0"><p class="font-bold">${esc(g.gift_name)}</p>${g.note ? `<p class="text-[var(--ink-soft)]">${esc(g.note)}</p>` : ''}</div><div class="text-right shrink-0"><p class="font-bold">${esc(dateLabel(g.gift_date) || 'No date')}</p><p class="text-[11px] text-[var(--muted)]">by ${esc(g.recorded_by_username || 'Unknown')}</p></div></div>`).join('')
+                    : '<p class="px-4 pb-4 text-[12.5px] text-[var(--muted)]">No gifts recorded for this customer.</p>'}
+                </section>`;
+            refreshIcons();
+        }
+        async function openDrawer(id) {
+            state.openId = id; state.detail = null;
+            state.lastFocus = document.activeElement;
+            document.getElementById('drawer-back').hidden = false;
+            const drawer = document.getElementById('drawer');
+            drawer.classList.add('open'); drawer.setAttribute('aria-hidden', 'false');
+            document.getElementById('drawer-title').textContent = 'Loading…';
+            document.getElementById('drawer-sub').textContent = '';
+            document.getElementById('drawer-body').innerHTML = '<div class="skeleton h-16 w-full"></div><div class="skeleton h-32 w-full"></div><div class="skeleton h-40 w-full"></div>';
+            document.getElementById('drawer-close').focus();
+            try {
+                const d = await apiFetch(`/api/customer-gifts/customers/${encodeURIComponent(id)}`);
+                if (state.openId !== id) return;
+                state.detail = d;
+                renderDetail();
+            } catch (err) {
+                if (state.openId === id) ReportUI.error('drawer-body', ReportUI.message(err, 'Customer details could not be loaded.'), () => openDrawer(id));
+            }
+        }
+        function closeDrawer() {
+            state.openId = null;
+            document.getElementById('drawer-back').hidden = true;
+            const drawer = document.getElementById('drawer');
+            drawer.classList.remove('open'); drawer.setAttribute('aria-hidden', 'true');
+            if (state.lastFocus && document.contains(state.lastFocus)) state.lastFocus.focus();
+        }
+        async function recordGift(form) {
+            const errorEl = document.getElementById('gift-error');
+            const giftName = form.elements.gift_name.value.trim();
+            if (!giftName) { errorEl.textContent = 'Write what was given.'; errorEl.classList.remove('hidden'); form.elements.gift_name.focus(); return; }
+            const payload = { customer_id: state.openId, gift_name: giftName };
+            if (form.elements.gift_date.value) payload.gift_date = form.elements.gift_date.value;
+            if (form.elements.note.value.trim()) payload.note = form.elements.note.value.trim();
+            const submit = form.querySelector('[type="submit"]');
+            submit.disabled = true;
+            try {
+                await apiFetch('/api/customer-gifts/gifts', { method: 'POST', body: JSON.stringify(payload) });
+                toast('Gift recorded.');
+                const id = state.openId;
+                openDrawer(id);
+                loadCounts().catch(() => {});
+                if (state.tab === 'history') loadReport();
+            } catch (err) {
+                errorEl.textContent = ReportUI.message(err, 'The gift could not be recorded.');
+                errorEl.classList.remove('hidden');
+            } finally {
+                submit.disabled = false;
+            }
+        }
+
+        // ---------------- Events ----------------
+        document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { state.tab = b.dataset.tab; state.page = 1; state.q = ''; syncControls(); loadReport(); }));
+        const search = document.getElementById('search-input');
+        const runSearch = () => { state.q = search.value.trim().slice(0, 100); state.page = 1; loadReport(); };
+        const debounced = debounce(runSearch, 350);
+        search.addEventListener('input', debounced);
+        search.addEventListener('keydown', e => { if (e.key === 'Enter') { debounced.cancel(); runSearch(); } });
+        document.getElementById('sort-filter').addEventListener('change', e => { state.sort = e.target.value; state.page = 1; loadReport(); });
+        document.getElementById('refresh-button').addEventListener('click', () => { loadCounts().catch(() => {}); loadReport(); });
+        document.getElementById('results-region').addEventListener('click', e => {
+            const pageButton = e.target.closest('button[data-page]');
+            if (pageButton) { state.page = Number(pageButton.dataset.page) || 1; loadReport(); document.getElementById('results-heading').scrollIntoView({ block: 'start' }); return; }
+            if (e.target.closest('[data-action="retry"]')) { loadReport(); return; }
+            const row = e.target.closest('[data-customer-id]');
+            if (row && row.dataset.customerId) openDrawer(row.dataset.customerId);
+        });
+        const drawerBody = document.getElementById('drawer-body');
+        drawerBody.addEventListener('click', e => {
+            const idea = e.target.closest('[data-idea]');
+            if (idea) { const input = drawerBody.querySelector('input[name="gift_name"]'); input.value = idea.dataset.idea; input.focus(); }
+        });
+        drawerBody.addEventListener('submit', e => { if (e.target.id === 'gift-form') { e.preventDefault(); if (isAdminUser) recordGift(e.target); } });
+        document.getElementById('drawer-close').addEventListener('click', closeDrawer);
+        document.getElementById('drawer-back').addEventListener('click', closeDrawer);
+        document.addEventListener('keydown', e => { if (e.key === 'Escape' && state.openId) closeDrawer(); });
+        window.addEventListener('resize', debounce(applySidebarState, 150));
+
+        applySidebarState();
+        refreshIcons();
+        loadSidebarMenus();
+        readStateFromUrl();
+        syncControls();
+        loadCounts().catch(err => {
+            const b = document.getElementById('error-banner');
+            b.textContent = ReportUI.message(err, 'The gift summary could not be loaded.');
+            b.classList.remove('hidden');
+        });
+        loadReport();
+    </script>
+    <script src="/static/ai_assistant.js?v=8"></script>
+</body>
+</html>

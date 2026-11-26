@@ -3,72 +3,102 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login - Printer Analytics &amp; Operations</title>
-    <!-- Tailwind CSS -->
+    <title>Sign In — Printer Analytics</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Bengali:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/theme.css">
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
-        body { font-family: 'Plus Jakarta Sans', sans-serif; }
+        .login-wrap {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+            background:
+                radial-gradient(1200px 600px at 50% -10%, rgba(47,91,234,0.08), transparent 70%),
+                radial-gradient(800px 400px at 10% 110%, rgba(15,138,95,0.05), transparent 70%),
+                var(--paper);
+        }
+        .login-card {
+            width: 100%;
+            max-width: 440px;
+            background: var(--surface);
+            border: 1px solid var(--line);
+            border-radius: 24px;
+            box-shadow: 0 20px 40px -15px rgba(15,23,42,0.08);
+            overflow: hidden;
+        }
     </style>
 </head>
-<body class="bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 min-h-screen flex items-center justify-center p-4">
+<body class="antialiased">
 
-    <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden">
-        
-        <!-- Header -->
-        <div class="p-8 pb-6 bg-gradient-to-b from-slate-50 to-white border-b border-slate-100 text-center">
-            <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center mx-auto shadow-lg shadow-blue-500/30 mb-4">
-                <i data-lucide="printer" class="w-7 h-7"></i>
-            </div>
-            <h1 class="text-2xl font-extrabold text-slate-900">Printer Analytics</h1>
-            <p class="text-xs text-slate-500 mt-1">Fleet Operations &amp; Enterprise Intelligence</p>
-        </div>
-
-        <!-- Form Body -->
-        <div class="p-8 pt-6 space-y-5">
-
-            <!-- Alert Box -->
-            <div id="login-alert" class="hidden p-3.5 rounded-xl text-xs font-semibold bg-rose-50 border border-rose-200 text-rose-700 flex items-center gap-2">
-                <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
-                <span id="login-alert-text">Invalid credentials</span>
+    <div class="login-wrap">
+        <main class="login-card" role="main">
+            <!-- Brand Header -->
+            <div class="p-8 pb-6 text-center border-b border-[var(--line)] bg-[var(--soft)]">
+                <div class="w-12 h-12 rounded-2xl bg-[var(--ink)] text-white flex items-center justify-center mx-auto shadow-md shadow-slate-900/15 mb-3.5">
+                    <i data-lucide="printer" class="w-6 h-6"></i>
+                </div>
+                <h1 class="text-[22px] font-extrabold tracking-tight text-[var(--ink)]">Printer Analytics</h1>
+                <p class="text-[12.5px] text-[var(--ink-soft)] mt-1">Fleet Operations &amp; Intelligence</p>
             </div>
 
-            <form onsubmit="handleLogin(event)" class="space-y-4">
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Username or Phone</label>
-                    <div class="relative">
-                        <i data-lucide="user" class="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5"></i>
-                        <input type="text" id="username" required placeholder="admin or phone" class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition">
+            <!-- Form Body -->
+            <div class="p-8 pt-6 space-y-5">
+                <!-- Alert Box -->
+                <div id="login-alert" class="hidden p-3.5 rounded-xl text-xs font-semibold bg-[var(--bad-soft)] border border-[var(--bad)] text-[var(--bad)] flex items-center gap-2.5" role="alert">
+                    <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+                    <span id="login-alert-text">Invalid credentials</span>
+                </div>
+
+                <form onsubmit="handleLogin(event)" class="space-y-4" aria-label="Sign in form">
+                    <div>
+                        <label for="username" class="block eyebrow mb-1.5">Username or Phone</label>
+                        <div class="relative">
+                            <i data-lucide="user" class="w-4 h-4 text-[var(--muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                            <input type="text" id="username" required placeholder="admin or phone number" autocomplete="username" class="field w-full !pl-10">
+                        </div>
                     </div>
-                </div>
 
-                <div>
-                    <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Password</label>
-                    <div class="relative">
-                        <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5"></i>
-                        <input type="password" id="password" required placeholder="Enter password" class="w-full pl-10 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition">
-                        <button type="button" onclick="togglePasswordVisibility()" class="absolute right-3.5 top-3.5 text-slate-400 hover:text-slate-600">
-                            <i id="eye-icon" data-lucide="eye" class="w-4 h-4"></i>
-                        </button>
+                    <div>
+                        <label for="password" class="block eyebrow mb-1.5">Password</label>
+                        <div class="relative">
+                            <i data-lucide="lock" class="w-4 h-4 text-[var(--muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                            <input type="password" id="password" required placeholder="Enter password" autocomplete="current-password" class="field w-full !pl-10 !pr-10">
+                            <button type="button" onclick="togglePasswordVisibility()" class="absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--muted)] hover:text-[var(--ink)] transition p-1" aria-label="Toggle password visibility">
+                                <i id="eye-icon" data-lucide="eye" class="w-4 h-4"></i>
+                            </button>
+                        </div>
                     </div>
-                </div>
 
-                <div class="flex items-center justify-between text-xs pt-1">
-                    <label class="flex items-center gap-2 text-slate-600 cursor-pointer font-medium">
-                        <input type="checkbox" id="remember" class="rounded text-blue-600 focus:ring-blue-500">
-                        <span>Remember me for 30 days</span>
-                    </label>
-                </div>
+                    <div>
+                        <label for="otp" class="block eyebrow mb-1.5">Authenticator Code (if enabled)</label>
+                        <div class="relative">
+                            <i data-lucide="shield-check" class="w-4 h-4 text-[var(--muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                            <input type="text" id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit verification code" class="field w-full !pl-10 font-mono tracking-wider">
+                        </div>
+                    </div>
 
-                <button type="submit" id="submit-btn" class="w-full py-3 px-4 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-xl font-bold text-sm shadow-lg shadow-blue-500/25 transition flex items-center justify-center gap-2">
-                    <span id="btn-text">Sign In to Dashboard</span>
-                    <i data-lucide="arrow-right" class="w-4 h-4"></i>
-                </button>
-            </form>
+                    <div class="flex items-center justify-between text-xs pt-1">
+                        <label class="flex items-center gap-2 text-[var(--ink-soft)] cursor-pointer font-medium select-none">
+                            <input type="checkbox" id="remember" class="rounded border-[var(--line)] text-[var(--accent)] focus:ring-[var(--accent)]">
+                            <span>Remember this device for 30 days</span>
+                        </label>
+                    </div>
 
-        </div>
+                    <button type="submit" id="submit-btn" class="w-full btn btn-primary !py-3 !text-xs font-extrabold shadow-sm flex items-center justify-center gap-2">
+                        <span id="btn-text">Sign In to Dashboard</span>
+                        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                    </button>
+                </form>
+
+                <p class="text-center text-[11.5px] text-[var(--muted)] pt-2">
+                    Authorized personnel only · Sessions are logged
+                </p>
+            </div>
+        </main>
     </div>
 
     <script>
@@ -96,11 +126,12 @@
 
             alertBox.classList.add('hidden');
             btn.disabled = true;
-            btnText.innerText = 'Verifying credentials...';
+            btnText.innerText = 'Verifying credentials…';
 
             const payload = {
                 username: document.getElementById('username').value.trim(),
                 password: document.getElementById('password').value,
+                otp: document.getElementById('otp').value.trim(),
                 remember: document.getElementById('remember').checked
             };
 
@@ -113,7 +144,7 @@
                 const data = await res.json();
 
                 if (res.ok && data.success) {
-                    btnText.innerText = 'Redirecting...';
+                    btnText.innerText = 'Redirecting…';
                     window.location.href = data.redirect || '/menus/dashboard';
                 } else {
                     alertText.innerText = data.message || 'Invalid username or password.';

@@ -3,616 +3,590 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Printer and Ink Dependency — which inks and toners fit each printer fleet, and which customers are due for a refill.">
-    <title>Printer &amp; Ink Dependency — Printer Analytics</title>
+    <meta name="description" content="Printer & Ink — which ink or toner fits which printer, and which customers are due for a refill.">
+    <title>Printer &amp; Ink — Printer Analytics</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Bengali:wght@400;600&display=swap" rel="stylesheet">
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
-        body { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+        :root {
+            --ink: #0f172a; --ink-soft: #475569; --muted: #8a94a6; --paper: #f6f5f1; --surface: #ffffff; --line: #e7e5df; --soft: #faf9f6;
+            --accent: #2f5bea; --good: #0f8a5f; --good-soft: #e8f6ef; --bad: #c2413a; --bad-soft: #fdecea; --warn-soft: #fdf3e3; --warn: #b45309;
+            --wire-confirmed: #0f8a5f; --wire-guess: #b9b3a6;
+            --ease: cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        body { font-family: 'Plus Jakarta Sans', 'Noto Sans Bengali', system-ui, sans-serif; background: var(--paper); color: var(--ink); }
+        .num { font-variant-numeric: tabular-nums; }
+        .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; }
+        .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12.5px; font-weight: 700; border-radius: 12px; padding: 8px 13px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); transition: background .2s, transform .15s var(--ease); white-space: nowrap; }
+        .btn:hover { background: #f1f0eb; }
+        .btn:active { transform: scale(.97); }
+        .btn:disabled { opacity: .5; cursor: not-allowed; }
+        .btn-sm { padding: 5px 10px; font-size: 11.5px; border-radius: 10px; }
+        .btn-good { background: var(--good); color: #fff; border-color: var(--good); }
+        .btn-good:hover { background: #0b7350; }
+        .btn:focus-visible, .pick:focus-visible, .chip:focus-visible, .lookup input:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+        .chip { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 6px 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-soft); transition: border-color .2s; }
+        .chip:hover { border-color: #cfccc3; color: var(--ink); }
+        .tag { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
+        .tag-good { background: var(--good-soft); color: var(--good); }
+        .tag-guess { background: #f1f0eb; color: var(--ink-soft); }
+        .tag-bad { background: var(--bad-soft); color: var(--bad); }
+        .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+
+        /* Lookup: the counter question */
+        .lookup { position: relative; }
+        .lookup input { width: 100%; font-size: 19px; font-weight: 600; padding: 18px 18px 18px 54px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); box-shadow: 0 14px 34px -26px rgba(15,23,42,.45); }
+        .lookup input::placeholder { color: #a7a196; font-weight: 500; }
+        .lookup .icon { position: absolute; left: 18px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+        .results { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 20; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 30px 60px -30px rgba(15,23,42,.45); max-height: 360px; overflow-y: auto; padding: 6px; }
+        .results[hidden] { display: none; }
+        .pick { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; width: 100%; text-align: left; padding: 10px 12px; border-radius: 12px; }
+        .pick:hover, .pick.is-active { background: var(--soft); }
+        .kind { font-size: 10.5px; font-weight: 800; border-radius: 6px; padding: 2px 7px; }
+        .kind-printer { background: #eef2ff; color: var(--accent); }
+        .kind-ink { background: #fdf2f8; color: #be185d; }
+
+        /* The wiring diagram: one item on the left, what it connects to on the right */
+        .wiring { display: grid; grid-template-columns: minmax(220px, 300px) 56px 1fr; align-items: start; }
+        .anchor { position: sticky; top: 84px; }
+        .spine { position: relative; align-self: stretch; }
+        .spine::before { content: ''; position: absolute; left: 0; top: 46px; bottom: 34px; border-left: 2px solid var(--line); }
+        .ends { display: flex; flex-direction: column; gap: 10px; }
+        .end { position: relative; border: 1px solid var(--line); border-radius: 16px; padding: 13px 15px; background: var(--surface); }
+        .end::before { content: ''; position: absolute; left: -58px; width: 56px; top: 26px; border-top: 2px dashed var(--wire-guess); }
+        .end.is-confirmed { border-color: #bfe3d0; }
+        .end.is-confirmed::before { border-top: 3px solid var(--wire-confirmed); }
+        .group-label { font-size: 12.5px; font-weight: 800; margin: 6px 0 2px; }
+        .meter { height: 10px; border-radius: 10px; background: #ebe9e3; overflow: hidden; }
+        .meter > span { display: block; height: 100%; background: var(--wire-confirmed); border-radius: 10px; }
+        .call { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; padding: 12px 0; border-bottom: 1px solid #f1f0eb; }
+        .skeleton { position: relative; overflow: hidden; background: #ebe9e3; border-radius: 8px; color: transparent !important; }
+        .skeleton::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent); animation: shimmer 1.4s infinite; }
+        @keyframes shimmer { 100% { transform: translateX(100%); } }
+        .wire-in .end::before { animation: draw .55s var(--ease) both; transform-origin: left; }
+        @keyframes draw { from { transform: scaleX(0); } }
+        .modal-back { position: fixed; inset: 0; z-index: 62; background: rgba(15,23,42,.45); display: grid; place-items: center; padding: 16px; }
+        .modal-back[hidden] { display: none; }
+        .modal { width: min(460px, 100%); background: var(--surface); border-radius: 20px; padding: 22px; box-shadow: 0 40px 80px -30px rgba(15,23,42,.5); }
+        .field { width: 100%; font-size: 13px; border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; background: var(--surface); }
+        .toast { position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); z-index: 70; border-radius: 12px; padding: 10px 16px; font-size: 13px; font-weight: 700; color: #fff; background: var(--ink); }
+        .toast[hidden] { display: none; }
+
         .sidebar-scroll::-webkit-scrollbar { width: 4px; }
-        .sidebar-scroll::-webkit-scrollbar-track { background: transparent; }
         .sidebar-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 4px; }
         .sidebar-nav-item { transition: all 0.15s ease; }
         .sidebar-nav-item:hover { background: rgba(255,255,255,0.08); }
-        .sidebar-nav-item.active { background: rgba(59, 130, 246, 0.25); border-right: 3px solid #3b82f6; }
-        .skeleton { position: relative; overflow: hidden; background: #e2e8f0; border-radius: 0.5rem; }
-        .skeleton::after { content:''; position:absolute; inset:0; transform: translateX(-100%); background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.7) 50%, rgba(255,255,255,0) 100%); animation: shimmer 1.4s infinite; }
-        @keyframes shimmer { 100% { transform: translateX(100%); } }
-        @keyframes fadeUp { from { opacity:0; transform: translateY(6px);} to { opacity:1; transform:none;} }
-        .fade-up { animation: fadeUp 0.35s ease both; }
         @media (max-width: 1023px) {
             .sidebar-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 40; display: none; }
             .sidebar-overlay.active { display: block; }
         }
+        @media (max-width: 767px) {
+            .wiring { grid-template-columns: 22px 1fr; }
+            .anchor { position: static; grid-column: 1 / -1; margin-bottom: 12px; }
+            .spine { grid-column: 1; }
+            .spine::before { top: 0; bottom: 30px; left: 8px; }
+            .ends { grid-column: 2; }
+            .end::before { left: -15px; width: 14px; }
+            .lookup input { font-size: 16px; }
+        }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
     </style>
+    <script src="/static/report_state.js?v=1"></script>
 </head>
-<body class="bg-slate-100 text-slate-800 min-h-screen antialiased">
+<body class="min-h-screen antialiased">
 
     <!-- ===== SIDEBAR ===== -->
-    <aside id="sidebar" class="fixed top-0 left-0 z-50 h-screen w-64 bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white flex flex-col transition-all duration-300 ease-in-out -translate-x-full lg:translate-x-0 shadow-2xl">
+    <aside id="sidebar" class="fixed top-0 left-0 z-50 h-screen w-64 bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white flex flex-col transition-all duration-300 ease-in-out -translate-x-full lg:translate-x-0 shadow-2xl" aria-label="Main navigation">
         <div class="h-16 flex items-center justify-between px-5 border-b border-white/10 shrink-0">
             <div class="flex items-center gap-3 overflow-hidden">
-                <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-500 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/25 shrink-0">
-                    <i data-lucide="printer" class="w-5 h-5"></i>
-                </div>
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-500 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/25 shrink-0"><i data-lucide="printer" class="w-5 h-5"></i></div>
                 <div class="overflow-hidden">
                     <h1 class="font-bold text-sm leading-tight truncate">Printer Analytics</h1>
                     <p class="text-[10px] text-slate-400 truncate">Fleet Ops &amp; Intelligence</p>
                 </div>
             </div>
-            <button onclick="toggleSidebar()" class="lg:hidden text-slate-400 hover:text-white p-1 rounded-lg" aria-label="Close menu">
-                <i data-lucide="x" class="w-5 h-5"></i>
-            </button>
+            <button onclick="toggleSidebar()" class="lg:hidden text-slate-400 hover:text-white p-1 rounded-lg" aria-label="Close menu"><i data-lucide="x" class="w-5 h-5"></i></button>
         </div>
         <nav id="sidebar-nav-container" class="flex-1 overflow-y-auto sidebar-scroll py-4 px-3 space-y-1">
-            <div class="px-3 py-4 text-xs text-slate-500 animate-pulse flex items-center gap-2">
-                <i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i>
-                <span>Loading menus...</span>
-            </div>
+            <div class="px-3 py-4 text-xs text-slate-500 flex items-center gap-2"><i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Loading menus…</span></div>
         </nav>
-        <div class="p-3 border-t border-white/10 shrink-0 space-y-2">
-            <div class="flex items-center justify-between text-[11px] text-slate-400 px-1">
-                <div class="flex items-center gap-1.5">
-                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                    <span>Database Live</span>
-                </div>
-                <span class="text-[10px] text-slate-500 font-mono">v2.1</span>
-            </div>
-            <a href="/logout" class="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-xl bg-white/5 hover:bg-rose-600/80 text-slate-300 hover:text-white transition text-xs font-semibold border border-white/10">
-                <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
-                <span>Sign Out</span>
-            </a>
+        <div class="p-3 border-t border-white/10 shrink-0">
+            <a href="/logout" class="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-xl bg-white/5 hover:bg-rose-600/80 text-slate-300 hover:text-white transition text-xs font-semibold border border-white/10"><i data-lucide="log-out" class="w-3.5 h-3.5"></i><span>Sign Out</span></a>
         </div>
     </aside>
     <div id="sidebar-overlay" class="sidebar-overlay" onclick="toggleSidebar()"></div>
 
     <!-- ===== MAIN ===== -->
     <div id="main-content" class="transition-all duration-300 ease-in-out lg:ml-64 min-h-screen flex flex-col">
-        <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
-            <div class="px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-                <div class="flex items-center gap-3">
-                    <button onclick="toggleSidebar()" class="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 transition flex items-center justify-center" aria-label="Toggle menu">
-                        <i data-lucide="menu" class="w-5 h-5"></i>
-                    </button>
-                    <nav class="hidden sm:flex items-center gap-2 text-xs text-slate-500">
-                        <a href="/menus/dashboard" class="hover:text-blue-600 transition font-medium">Dashboard</a>
-                        <i data-lucide="chevron-right" class="w-3 h-3 text-slate-300"></i>
-                        <span>Product Intelligence</span>
-                        <i data-lucide="chevron-right" class="w-3 h-3 text-slate-300"></i>
-                        <span class="font-semibold text-slate-800">Ink Dependency</span>
+        <header class="sticky top-0 z-30 backdrop-blur bg-[rgba(246,245,241,.85)] border-b border-[var(--line)]">
+            <div class="px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <button onclick="toggleSidebar()" class="btn !p-2" aria-label="Toggle menu"><i data-lucide="menu" class="w-5 h-5"></i></button>
+                    <nav class="hidden sm:flex items-center gap-2 text-xs text-[var(--ink-soft)]" aria-label="Breadcrumb">
+                        <a href="/" class="hover:text-[var(--ink)]">Dashboard</a><i data-lucide="chevron-right" class="w-3 h-3 text-[var(--muted)]"></i>
+                        <span class="font-bold text-[var(--ink)]">Printer &amp; Ink Compatibility</span>
                     </nav>
                 </div>
-                <div class="flex items-center gap-2.5">
-                    <span id="load-time-badge" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        <i data-lucide="zap" class="w-3.5 h-3.5"></i><span id="load-time-text">Fast load</span>
-                    </span>
-                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                        Module 03 · Live
-                    </span>
-                    <button id="refresh-btn" onclick="loadAllInkData(true)" class="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 transition text-xs font-semibold flex items-center gap-1.5">
-                        <i id="refresh-icon" data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-                        <span class="hidden sm:inline">Refresh</span>
-                    </button>
-                </div>
+                <button id="refresh-btn" type="button" class="btn" aria-label="Refresh"><i id="refresh-icon" data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Refresh</span></button>
             </div>
         </header>
 
-        <main class="flex-1 p-4 sm:p-6 lg:p-8 space-y-6 max-w-[1600px] w-full mx-auto">
-            <div id="error-banner" class="hidden bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium rounded-2xl px-4 py-3 flex items-center gap-2"></div>
+        <main class="flex-1 px-4 sm:px-6 lg:px-8 py-7 max-w-[1400px] w-full mx-auto">
+            <div id="error-banner" role="alert" class="hidden mb-5 items-center justify-between gap-3 rounded-2xl px-4 py-3 text-[13px] font-semibold" style="background:var(--bad-soft);color:var(--bad);border:1px solid #f5c9c5"></div>
 
-            <!-- Page Title + Tabs -->
-            <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4 fade-up">
-                <div class="flex items-center gap-4">
-                    <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 shrink-0">
-                        <i data-lucide="droplets" class="w-6 h-6"></i>
-                    </div>
-                    <div>
-                        <div class="flex items-center gap-2 flex-wrap">
-                            <span class="text-[11px] font-bold uppercase tracking-wider text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-100">Module 03</span>
-                            <h2 class="text-xl font-extrabold text-slate-900">Printer &amp; Ink Dependency</h2>
-                        </div>
-                        <p class="text-xs text-slate-500 mt-1">Which inks and toners fit each printer fleet, which printers use an ink, and which customers are due for a refill.</p>
-                    </div>
-                </div>
-                <div class="flex flex-wrap items-center gap-1 bg-slate-100 p-1.5 rounded-2xl border border-slate-200 shrink-0">
-                    <button id="tab-p2i" onclick="switchViewTab('p2i')" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition bg-blue-600 text-white shadow-sm">
-                        <i data-lucide="printer" class="w-3.5 h-3.5"></i><span>Printer → Ink</span>
-                    </button>
-                    <button id="tab-i2p" onclick="switchViewTab('i2p')" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium text-slate-500 hover:text-slate-800 transition">
-                        <i data-lucide="droplets" class="w-3.5 h-3.5"></i><span>Ink → Printer</span>
-                    </button>
-                    <button id="tab-refill" onclick="switchViewTab('refill')" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium text-slate-500 hover:text-slate-800 transition">
-                        <i data-lucide="bell-ring" class="w-3.5 h-3.5"></i><span>Refill Alerts</span>
-                    </button>
-                </div>
-            </div>
-
-            <!-- KPI Cards -->
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 fade-up">
-                <div class="bg-white p-5 rounded-2xl border border-slate-200/80 border-l-4 border-l-blue-500 shadow-sm">
-                    <div class="flex items-center justify-between"><p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Printer Models</p><i data-lucide="printer" class="w-4 h-4 text-blue-500 shrink-0"></i></div>
-                    <h3 id="kpi-printers" class="text-xl font-extrabold text-slate-900 mt-2">—</h3>
-                    <p class="text-[11px] text-slate-400 mt-1">Hardware models in catalog</p>
-                </div>
-                <div class="bg-white p-5 rounded-2xl border border-slate-200/80 border-l-4 border-l-indigo-500 shadow-sm">
-                    <div class="flex items-center justify-between"><p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Inks &amp; Consumables</p><i data-lucide="droplet" class="w-4 h-4 text-indigo-500 shrink-0"></i></div>
-                    <h3 id="kpi-consumables" class="text-xl font-extrabold text-slate-900 mt-2">—</h3>
-                    <p class="text-[11px] text-slate-400 mt-1">Toners, cartridges, bottles</p>
-                </div>
-                <div class="bg-white p-5 rounded-2xl border border-slate-200/80 border-l-4 border-l-emerald-500 shadow-sm">
-                    <div class="flex items-center justify-between"><p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Cross-Sell Synergy</p><i data-lucide="repeat" class="w-4 h-4 text-emerald-500 shrink-0"></i></div>
-                    <h3 id="kpi-synergy" class="text-xl font-extrabold text-emerald-600 mt-2">—</h3>
-                    <p class="text-[11px] text-slate-400 mt-1">Printer buyers who also buy ink</p>
-                </div>
-                <div class="bg-white p-5 rounded-2xl border border-slate-200/80 border-l-4 border-l-violet-500 shadow-sm">
-                    <div class="flex items-center justify-between"><p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Consumable Revenue</p><i data-lucide="banknote" class="w-4 h-4 text-violet-500 shrink-0"></i></div>
-                    <h3 id="kpi-revenue" class="text-xl font-extrabold text-slate-900 mt-2 truncate" title="">—</h3>
-                    <p class="text-[11px] text-slate-400 mt-1">Lifetime ink &amp; toner volume</p>
-                </div>
-            </div>
-
-            <!-- VIEW 1: Printer -> Ink -->
-            <div id="view-p2i" class="space-y-6">
-                <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 space-y-5">
-                    <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-slate-100">
-                        <div class="max-w-2xl">
-                            <h3 class="text-base font-bold text-slate-900 flex items-center gap-2"><i data-lucide="crosshair" class="w-5 h-5 text-blue-600"></i><span>Printer Consumables Explorer</span></h3>
-                            <p class="text-xs text-slate-500 mt-1">Pick a printer to see every ink and toner its owners buy, plus restock guidance.</p>
-                        </div>
-                        <div class="w-full md:w-96 shrink-0">
-                            <label for="printer-select" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Select Printer</label>
-                            <div class="flex gap-2">
-                                <select id="printer-select" class="flex-1 min-w-0 text-xs font-semibold px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"><option value="">Loading printers…</option></select>
-                                <button onclick="onPrinterSelected(document.getElementById('printer-select').value)" class="px-3 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shrink-0">Load</button>
-                            </div>
-                            <p class="text-[10px] text-slate-400 mt-1">Only loads this printer’s ink matrix.</p>
-                        </div>
-                    </div>
-                    <div id="selected-printer-banner" class="hidden bg-slate-50/80 p-4 rounded-xl border border-slate-200/70 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 text-xs">
-                        <div><span class="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Selected Model</span><p id="sp-name" class="font-bold text-slate-900 truncate mt-1" title="">—</p><p id="sp-id" class="text-slate-500 font-mono text-[11px]">—</p></div>
-                        <div><span class="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Warehouse Stock</span><p id="sp-stock" class="text-sm font-extrabold text-slate-800 mt-1">—</p></div>
-                        <div><span class="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Printers Sold</span><p id="sp-sold" class="text-sm font-extrabold text-blue-600 mt-1">—</p></div>
-                        <div><span class="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Active Owners</span><p id="sp-owners" class="text-sm font-extrabold text-indigo-600 mt-1">—</p></div>
-                        <div><span class="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Consumable Spend</span><p id="sp-spend" class="text-sm font-extrabold text-emerald-600 mt-1">—</p></div>
-                    </div>
-                    <div class="border border-slate-200/80 rounded-xl overflow-hidden">
-                        <div class="p-3.5 bg-slate-50 border-b border-slate-200/80 flex items-center justify-between gap-3">
-                            <h4 class="text-xs font-bold text-slate-800 flex items-center gap-2"><i data-lucide="droplet" class="w-4 h-4 text-blue-600"></i> Associated Inks &amp; Toners</h4>
-                            <span id="p2i-items-count" class="text-[11px] font-semibold text-slate-500 shrink-0">0 items</span>
-                        </div>
-                        <div class="overflow-x-auto max-h-[520px] overflow-y-auto">
-                            <table class="w-full text-left text-xs">
-                                <thead class="bg-slate-100 text-[11px] uppercase font-semibold text-slate-500 sticky top-0 border-b border-slate-200 z-10">
-                                    <tr><th class="px-4 py-3">Ink / Toner</th><th class="px-4 py-3">Category</th><th class="px-3 py-3 text-center">Color</th><th class="px-4 py-3 text-center">Stock</th><th class="px-4 py-3 text-right">Units Used</th><th class="px-4 py-3 text-right">Total (BDT)</th><th class="px-4 py-3 text-center">Re-order Cycle</th><th class="px-4 py-3 text-center">Restock</th></tr>
-                                </thead>
-                                <tbody id="p2i-table-body" class="divide-y divide-slate-100">
-                                    <tr><td colspan="8" class="px-4 py-8 text-center text-slate-400">Select a printer to load its ink matrix.</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </section>
-            </div>
-
-            <!-- VIEW 2: Ink -> Printer -->
-            <div id="view-i2p" class="hidden space-y-6">
-                <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 space-y-5">
-                    <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-slate-100">
-                        <div class="max-w-2xl">
-                            <h3 class="text-base font-bold text-slate-900 flex items-center gap-2"><i data-lucide="droplets" class="w-5 h-5 text-blue-600"></i><span>Ink to Printer Explorer</span></h3>
-                            <p class="text-xs text-slate-500 mt-1">Pick an ink or toner to see which printer fleets and clients use it.</p>
-                        </div>
-                        <div class="w-full md:w-96 shrink-0">
-                            <label for="ink-select" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Select Ink / Toner</label>
-                            <div class="flex gap-2">
-                                <select id="ink-select" class="flex-1 min-w-0 text-xs font-semibold px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"><option value="">Loading inks…</option></select>
-                                <button onclick="onInkSelected(document.getElementById('ink-select').value)" class="px-3 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shrink-0">Load</button>
-                            </div>
-                            <p class="text-[10px] text-slate-400 mt-1">Only loads this ink’s printer fleet.</p>
-                        </div>
-                    </div>
-                    <div id="selected-ink-banner" class="hidden bg-slate-50/80 p-4 rounded-xl border border-slate-200/70 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 text-xs">
-                        <div><span class="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Selected Ink / Toner</span><p id="si-name" class="font-bold text-slate-900 truncate mt-1" title="">—</p><p id="si-id" class="text-slate-500 font-mono text-[11px]">—</p></div>
-                        <div><span class="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Warehouse Stock</span><p id="si-stock" class="text-sm font-extrabold text-slate-800 mt-1">—</p></div>
-                        <div><span class="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Units Sold</span><p id="si-units" class="text-sm font-extrabold text-blue-600 mt-1">—</p></div>
-                        <div><span class="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Revenue</span><p id="si-rev" class="text-sm font-extrabold text-emerald-600 mt-1">—</p></div>
-                        <div><span class="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Unique Buyers</span><p id="si-buyers" class="text-sm font-extrabold text-indigo-600 mt-1">—</p></div>
-                    </div>
-                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                        <div class="border border-slate-200/80 rounded-xl overflow-hidden">
-                            <div class="p-3.5 bg-slate-50 border-b border-slate-200/80 flex items-center justify-between gap-3">
-                                <h4 class="text-xs font-bold text-slate-800 flex items-center gap-2"><i data-lucide="printer" class="w-4 h-4 text-blue-600"></i> Compatible Printers</h4>
-                                <span id="i2p-printers-count" class="text-[11px] font-semibold text-slate-500 shrink-0">0 printers</span>
-                            </div>
-                            <div class="overflow-x-auto max-h-[420px] overflow-y-auto">
-                                <table class="w-full text-left text-xs">
-                                    <thead class="bg-slate-100 text-[11px] uppercase font-semibold text-slate-500 sticky top-0 border-b border-slate-200 z-10"><tr><th class="px-4 py-3">Printer</th><th class="px-3 py-3 text-center">Stock</th><th class="px-3 py-3 text-right">Fleet Units</th><th class="px-4 py-3 text-center">Shared Buyers</th></tr></thead>
-                                    <tbody id="i2p-printers-tbody" class="divide-y divide-slate-100"><tr><td colspan="4" class="px-4 py-6 text-center text-slate-400">Select an ink to view printers.</td></tr></tbody>
-                                </table>
-                            </div>
-                        </div>
-                        <div class="border border-slate-200/80 rounded-xl overflow-hidden">
-                            <div class="p-3.5 bg-slate-50 border-b border-slate-200/80 flex items-center justify-between gap-3">
-                                <h4 class="text-xs font-bold text-slate-800 flex items-center gap-2"><i data-lucide="users" class="w-4 h-4 text-indigo-600"></i> Top Buyers</h4>
-                                <span id="i2p-buyers-count" class="text-[11px] font-semibold text-slate-500 shrink-0">0 clients</span>
-                            </div>
-                            <div class="overflow-x-auto max-h-[420px] overflow-y-auto">
-                                <table class="w-full text-left text-xs">
-                                    <thead class="bg-slate-100 text-[11px] uppercase font-semibold text-slate-500 sticky top-0 border-b border-slate-200 z-10"><tr><th class="px-4 py-3">Client</th><th class="px-3 py-3 text-right">Qty</th><th class="px-3 py-3 text-right">Total (BDT)</th><th class="px-4 py-3 text-center">Last Bought</th></tr></thead>
-                                    <tbody id="i2p-buyers-tbody" class="divide-y divide-slate-100"><tr><td colspan="4" class="px-4 py-6 text-center text-slate-400">Select an ink to view clients.</td></tr></tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-            </div>
-
-            <!-- VIEW 3: Refill Alerts -->
-            <div id="view-refill" class="hidden space-y-6">
-                <section class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-                    <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="grid grid-cols-1 xl:grid-cols-[1fr_360px] gap-6 items-start">
+                <!-- Left: the counter question -->
+                <div class="space-y-6 min-w-0">
+                    <section aria-labelledby="page-title" class="space-y-4">
                         <div>
-                            <h3 class="font-bold text-slate-900 flex items-center gap-2"><i data-lucide="bell-ring" class="w-4 h-4 text-amber-500"></i><span>Refill Due Alerts</span> <span id="refill-count-badge" class="text-xs font-bold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full">0 alerts</span></h3>
-                            <p class="text-xs text-slate-500 mt-1">Customers whose ink or toner cycle has elapsed (30+ days without a refill). Most overdue first — call for repeat business.</p>
+                            <h2 id="page-title" class="text-[30px] sm:text-[34px] font-extrabold tracking-tight leading-[1.1]">Which ink fits which printer?</h2>
+                            <p class="mt-2 text-[14px] text-[var(--ink-soft)] max-w-2xl">Type the customer's printer and see the ink or toner to sell. Green lines are confirmed by an Admin. Dashed lines only mean customers bought the two together, so check before selling.</p>
                         </div>
-                        <div class="relative w-full sm:w-80">
-                            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none"></i>
-                            <input id="refill-search-input" type="text" placeholder="Search customer or product…" autocomplete="off" class="w-full pl-9 pr-9 py-2 text-xs rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-slate-800 font-medium">
-                            <button id="refill-search-clear" onclick="document.getElementById('refill-search-input').value=''; filterRefillTable()" class="hidden absolute right-2 top-1.5 p-1 rounded-lg hover:bg-slate-200 text-slate-400" aria-label="Clear search"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+                        <div class="lookup">
+                            <i data-lucide="search" class="icon w-6 h-6"></i>
+                            <input id="lookup" type="search" autocomplete="off" maxlength="80" placeholder="Type a printer or ink name, e.g. L130, 12A, 664" aria-label="Find a printer or ink" aria-controls="results" aria-expanded="false">
+                            <div id="results" class="results" role="listbox" hidden></div>
                         </div>
-                    </div>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left text-xs">
-                            <thead class="bg-slate-50 uppercase text-[11px] font-semibold text-slate-500 border-b border-slate-200/80 tracking-wider">
-                                <tr><th class="px-5 py-3.5">Customer &amp; Contact</th><th class="px-4 py-3.5">Last Purchased Item</th><th class="px-4 py-3.5 text-center">Last Purchase</th><th class="px-4 py-3.5 text-center">Days Elapsed</th><th class="px-4 py-3.5 text-center">Urgency</th><th class="px-5 py-3.5 text-center">Action</th></tr>
-                            </thead>
-                            <tbody id="refill-table-body" class="divide-y divide-slate-100">
-                                <tr><td colspan="6" class="px-5 py-8"><div class="skeleton h-6 w-full mb-2"></div><div class="skeleton h-6 w-4/5"></div></td></tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </section>
+                        <div id="quick" class="flex flex-wrap items-center gap-2"><span class="text-[12.5px] text-[var(--muted)] font-semibold">Most sold printers:</span></div>
+                    </section>
+
+                    <!-- The wiring diagram -->
+                    <section id="answer" class="panel p-5 sm:p-6" aria-live="polite">
+                        <div class="text-center py-10">
+                            <i data-lucide="cable" class="w-10 h-10 mx-auto text-[var(--muted)]"></i>
+                            <p class="mt-3 text-[15px] font-bold">Pick a printer or an ink to see what it connects to</p>
+                            <p class="mt-1 text-[12.5px] text-[var(--ink-soft)]">Use the search above or one of the most sold printers.</p>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- Right: refill calls and setup progress -->
+                <aside class="space-y-5 xl:sticky xl:top-20">
+                    <section class="panel p-5" aria-labelledby="setup-title">
+                        <h3 id="setup-title" class="text-[15px] font-extrabold">Confirmed matches</h3>
+                        <p id="setup-text" class="text-[12.5px] text-[var(--ink-soft)] mt-1"><span class="skeleton inline-block w-48 h-4"></span></p>
+                        <div class="meter mt-3"><span id="setup-bar" style="width:0%"></span></div>
+                        <p id="setup-hint" class="text-[11.5px] text-[var(--muted)] mt-2"></p>
+                    </section>
+
+                    <section class="panel overflow-hidden" aria-labelledby="calls-title">
+                        <div class="p-5 pb-3">
+                            <h3 id="calls-title" class="text-[15px] font-extrabold">Refill calls</h3>
+                            <p class="text-[12.5px] text-[var(--ink-soft)] mt-1">Customers who used to buy ink or toner and have not bought any for a long time.</p>
+                            <input id="call-search" type="search" maxlength="60" placeholder="Search customer or product" class="field mt-3" aria-label="Search refill calls">
+                        </div>
+                        <div id="calls" class="px-5 max-h-[560px] overflow-y-auto"></div>
+                        <p id="calls-count" class="px-5 py-3 text-[11.5px] text-[var(--muted)] border-t border-[#f1f0eb] num"></p>
+                    </section>
+                </aside>
             </div>
         </main>
-
-        <footer class="text-center py-5 text-xs text-slate-400 border-t border-slate-200 bg-white">
-            Printer Analytics Dashboard · <strong>Module 03: Printer &amp; Ink Dependency</strong>
-        </footer>
+        <footer class="text-center py-5 text-[11.5px] text-[var(--muted)]">Printer Analytics</footer>
     </div>
+
+    <!-- Confirm / remove dialog -->
+    <div id="dialog" class="modal-back" hidden>
+        <div class="modal space-y-4" role="alertdialog" aria-modal="true" aria-labelledby="dlg-title" aria-describedby="dlg-text">
+            <h3 id="dlg-title" class="text-[17px] font-extrabold"></h3>
+            <p id="dlg-text" class="text-[13px] text-[var(--ink-soft)]"></p>
+            <label id="dlg-note-wrap" class="block"><span class="text-[12.5px] font-bold">Note (optional)</span><input id="dlg-note" type="text" maxlength="200" class="field mt-1.5" placeholder="e.g. Checked on the box, 1,500 page yield"></label>
+            <p id="dlg-error" class="hidden text-[12.5px] font-semibold" style="color:var(--bad)" role="alert"></p>
+            <div class="flex justify-end gap-2"><button type="button" class="btn" data-close>Cancel</button><button id="dlg-ok" type="button" class="btn btn-good"></button></div>
+        </div>
+    </div>
+    <div id="toast" class="toast" role="status" hidden></div>
 
     <script>
         // ---------- Sidebar ----------
         let isSidebarCollapsed = localStorage.getItem('sidebar_collapsed') === 'true';
+        let isMobileSidebarOpen = false;
         function applySidebarState() {
             const sidebar = document.getElementById('sidebar');
-            const mainContent = document.getElementById('main-content');
+            const main = document.getElementById('main-content');
             const overlay = document.getElementById('sidebar-overlay');
             if (window.innerWidth >= 1024) {
                 overlay.classList.remove('active');
-                if (isSidebarCollapsed) {
-                    sidebar.classList.add('lg:-translate-x-full'); sidebar.classList.remove('lg:translate-x-0');
-                    mainContent.classList.remove('lg:ml-64'); mainContent.classList.add('lg:ml-0');
-                } else {
-                    sidebar.classList.remove('lg:-translate-x-full'); sidebar.classList.add('lg:translate-x-0');
-                    mainContent.classList.add('lg:ml-64'); mainContent.classList.remove('lg:ml-0');
-                }
+                sidebar.classList.toggle('lg:-translate-x-full', isSidebarCollapsed);
+                sidebar.classList.toggle('lg:translate-x-0', !isSidebarCollapsed);
+                main.classList.toggle('lg:ml-0', isSidebarCollapsed);
+                main.classList.toggle('lg:ml-64', !isSidebarCollapsed);
             } else {
-                mainContent.classList.remove('lg:ml-0'); mainContent.classList.add('lg:ml-64');
-                if (isSidebarCollapsed) {
-                    sidebar.classList.remove('translate-x-0'); sidebar.classList.add('-translate-x-full'); overlay.classList.remove('active');
-                } else {
-                    sidebar.classList.add('translate-x-0'); sidebar.classList.remove('-translate-x-full'); overlay.classList.add('active');
-                }
+                main.classList.remove('lg:ml-0'); main.classList.add('lg:ml-64');
+                sidebar.classList.toggle('translate-x-0', isMobileSidebarOpen);
+                sidebar.classList.toggle('-translate-x-full', !isMobileSidebarOpen);
+                overlay.classList.toggle('active', isMobileSidebarOpen);
             }
         }
-        function toggleSidebar() { isSidebarCollapsed = !isSidebarCollapsed; localStorage.setItem('sidebar_collapsed', isSidebarCollapsed); applySidebarState(); }
+        function toggleSidebar() {
+            if (window.innerWidth >= 1024) { isSidebarCollapsed = !isSidebarCollapsed; localStorage.setItem('sidebar_collapsed', isSidebarCollapsed); }
+            else { isMobileSidebarOpen = !isMobileSidebarOpen; }
+            applySidebarState();
+        }
+        window.addEventListener('resize', applySidebarState);
         applySidebarState();
 
         async function loadSidebarMenus() {
-            try {
-                const res = await fetch('/api/menus');
-                const menus = await res.json();
-                renderSidebarNav(menus);
-            } catch (err) { console.error('Failed to load sidebar menus:', err); }
-        }
-        function renderSidebarNav(menus) {
             const container = document.getElementById('sidebar-nav-container');
-            if (!container) return;
-            const sections = {};
-            (menus || []).forEach(m => { const sec = m.section || 'General'; if (!sections[sec]) sections[sec] = []; sections[sec].push(m); });
-            let html = '';
-            const currentPath = window.location.pathname;
-            for (const [secTitle, items] of Object.entries(sections)) {
-                html += `<p class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-3 mt-4 mb-2 first:mt-1">${esc(secTitle)}</p>`;
-                items.forEach((m, idx) => {
-                    const hasSubmenus = m.submenus && m.submenus.length > 0;
-                    const menuId = `menu-tree-${m.id || idx}`;
-                    const isAnyChildActive = hasSubmenus && m.submenus.some(s => s.url === currentPath || (s.url === '/menus/ink' && currentPath.includes('/menus/ink')));
-                    const isDirectActive = !hasSubmenus && (currentPath === m.url || (m.url === '/menus/ink' && currentPath.includes('/menus/ink')));
-                    if (hasSubmenus) {
-                        html += `
-                            <div class="menu-treeview-group">
-                                <button type="button" onclick="toggleSubmenu('${menuId}')" class="sidebar-nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium ${isAnyChildActive ? 'text-white bg-white/10' : 'text-slate-300 hover:text-white'} transition group">
-                                    <div class="flex items-center gap-3 overflow-hidden">
-                                        <div class="w-8 h-8 rounded-lg ${isAnyChildActive ? 'bg-blue-600 shadow-sm text-white' : 'bg-slate-800 text-slate-400 group-hover:text-white'} flex items-center justify-center shrink-0"><i data-lucide="${esc(m.icon || 'folder')}" class="w-4 h-4"></i></div>
-                                        <div class="overflow-hidden text-left"><span class="block truncate ${isAnyChildActive ? 'font-bold text-white' : 'font-medium'} text-xs">${esc(m.title)}</span></div>
-                                    </div>
-                                    <i id="${menuId}-arrow" data-lucide="chevron-right" class="w-4 h-4 text-slate-400 transition-transform duration-200 shrink-0 ${isAnyChildActive ? 'rotate-90 text-blue-400' : ''}"></i>
-                                </button>
-                                <div id="${menuId}-submenu" class="space-y-1 pl-4 pr-1 mt-1 border-l-2 border-slate-800 ml-4 ${isAnyChildActive ? '' : 'hidden'}">
-                                    ${m.submenus.map(sub => {
-                                        const isSubActive = currentPath === sub.url || (sub.url === '/menus/ink' && currentPath.includes('/menus/ink'));
-                                        const subActiveStyle = isSubActive ? 'bg-blue-600 text-white font-bold shadow-xs' : 'text-slate-400 hover:text-white hover:bg-white/5';
-                                        return `<a href="${esc(sub.url)}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition ${subActiveStyle}"><i data-lucide="${esc(sub.icon || 'circle')}" class="w-2.5 h-2.5 ${isSubActive ? 'text-white fill-white' : 'text-slate-400'} shrink-0"></i><span class="truncate">${esc(sub.title)}</span></a>`;
-                                    }).join('')}
-                                </div>
-                            </div>`;
-                    } else {
-                        const activeClass = isDirectActive ? 'active bg-blue-600/25 border-r-3 border-blue-500 text-white font-bold' : 'text-slate-400 hover:text-white';
-                        html += `<a href="${esc(m.url)}" class="sidebar-nav-item ${activeClass} flex items-center px-3 py-2.5 rounded-lg text-sm font-medium"><div class="flex items-center gap-3 overflow-hidden"><div class="w-8 h-8 rounded-lg bg-slate-800 text-slate-400 flex items-center justify-center shrink-0"><i data-lucide="${esc(m.icon || 'circle')}" class="w-4 h-4"></i></div><span class="block truncate text-xs">${esc(m.title)}</span></div></a>`;
-                    }
-                });
-            }
-            container.innerHTML = html;
-            lucide.createIcons();
-        }
-        function toggleSubmenu(menuId) {
-            const submenu = document.getElementById(`${menuId}-submenu`);
-            const arrow = document.getElementById(`${menuId}-arrow`);
-            if (!submenu) return;
-            if (!submenu.classList.contains('hidden')) { submenu.classList.add('hidden'); if (arrow) arrow.classList.remove('rotate-90','text-blue-400'); }
-            else { submenu.classList.remove('hidden'); if (arrow) arrow.classList.add('rotate-90','text-blue-400'); }
-        }
-
-        // ---------- Ink data ----------
-        let allPrinters = [], allInks = [], allRefillAlerts = [], activeTab = 'p2i';
-        let p2iLoaded = false, i2pLoaded = false;
-        const printerCache = new Map(), inkCache = new Map();
-        let printerAbort = null, inkAbort = null, refillTimer = null;
-
-        function esc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
-        function formatBDT(amount) { return '৳' + Math.round(amount || 0).toLocaleString('en-US'); }
-        function showError(msg) {
-            const b = document.getElementById('error-banner');
-            b.innerHTML = `<i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i><span>${esc(msg)}</span>`;
-            b.classList.remove('hidden'); lucide.createIcons();
-        }
-        function hideError() { document.getElementById('error-banner').classList.add('hidden'); }
-
-        function switchViewTab(tab) {
-            activeTab = tab;
-            ['p2i','i2p','refill'].forEach(t => {
-                const btn = document.getElementById(`tab-${t}`);
-                const view = document.getElementById(`view-${t}`);
-                if (t === tab) {
-                    btn.className = "flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition bg-blue-600 text-white shadow-sm";
-                    view.classList.remove('hidden');
-                } else {
-                    btn.className = "flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium text-slate-500 hover:text-slate-800 transition";
-                    view.classList.add('hidden');
+            try {
+                const menus = await (await fetch('/api/menus')).json();
+                if (!menus || !menus.length) { container.innerHTML = '<p class="p-4 text-xs text-slate-500 text-center">No menus found</p>'; return; }
+                const path = window.location.pathname;
+                const sections = {};
+                menus.forEach(m => { (sections[m.section || 'General'] ||= []).push(m); });
+                let html = '';
+                for (const [title, items] of Object.entries(sections)) {
+                    html += `<p class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-3 mt-4 mb-2 first:mt-1">${esc(title)}</p>`;
+                    items.forEach((m, idx) => {
+                        const subs = m.submenus || [];
+                        const isCurrent = url => url === path || (url === '/menus/ink' && path.startsWith('/menus/ink'));
+                        if (subs.length) {
+                            const open = subs.some(s => isCurrent(s.url));
+                            const id = `menu-${Number(m.id) || idx}`;
+                            html += `<div><button type="button" data-menu-toggle="${id}" aria-expanded="${open}" class="sidebar-nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-lg ${open ? 'text-white bg-white/10' : 'text-slate-300 hover:text-white'}">
+                                <span class="flex items-center gap-3 overflow-hidden"><span class="w-8 h-8 rounded-lg ${open ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400'} flex items-center justify-center shrink-0"><i data-lucide="${esc(m.icon || 'folder')}" class="w-4 h-4"></i></span><span class="truncate text-xs ${open ? 'font-bold' : 'font-medium'}">${esc(m.title)}</span></span>
+                                <i id="${id}-arrow" data-lucide="chevron-right" class="w-4 h-4 text-slate-400 transition-transform ${open ? 'rotate-90' : ''}"></i></button>
+                                <div id="${id}-submenu" class="space-y-1 pl-4 pr-1 mt-1 border-l-2 border-slate-800 ml-4 ${open ? '' : 'hidden'}">${subs.map(s => {
+                                    const active = isCurrent(s.url);
+                                    return `<a href="${esc(s.url)}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition ${active ? 'bg-blue-600 text-white font-bold' : 'text-slate-400 hover:text-white hover:bg-white/5'}"><i data-lucide="${esc(s.icon || 'circle')}" class="w-2.5 h-2.5 shrink-0"></i><span class="truncate">${esc(s.title)}</span></a>`;
+                                }).join('')}</div></div>`;
+                        } else {
+                            const active = isCurrent(m.url);
+                            html += `<a href="${esc(m.url)}" class="sidebar-nav-item flex items-center gap-3 px-3 py-2.5 rounded-lg ${active ? 'text-white font-bold bg-white/10' : 'text-slate-400 hover:text-white'}"><span class="w-8 h-8 rounded-lg ${active ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400'} flex items-center justify-center shrink-0"><i data-lucide="${esc(m.icon || 'circle')}" class="w-4 h-4"></i></span><span class="truncate text-xs">${esc(m.title)}</span></a>`;
+                        }
+                    });
                 }
-            });
-            // Lazy-load heavy matrix only when its tab is opened
-            if (tab === 'p2i' && !p2iLoaded && allPrinters.length) onPrinterSelected(allPrinters[0].product_id);
-            if (tab === 'i2p' && !i2pLoaded && allInks.length) onInkSelected(allInks[0].product_id);
-            lucide.createIcons();
-        }
-
-        async function loadAllInkData(force = false) {
-            hideError();
-            const btn = document.getElementById('refresh-btn');
-            const icon = document.getElementById('refresh-icon');
-            if (icon) icon.classList.add('animate-spin');
-            if (btn) btn.disabled = true;
-            const t0 = performance.now();
-            try {
-                const res = await fetch('/api/ink-dependency/bootstrap');
-                if (!res.ok) throw new Error('Server returned ' + res.status);
-                const data = await res.json();
-                if (data.overview) {
-                    document.getElementById('kpi-printers').innerText = Number(data.overview.total_printers || 0).toLocaleString('en-US');
-                    document.getElementById('kpi-consumables').innerText = Number(data.overview.total_consumables || 0).toLocaleString('en-US');
-                    document.getElementById('kpi-synergy').innerText = `${data.overview.synergy_rate || 0}%`;
-                    const rv = document.getElementById('kpi-revenue');
-                    rv.innerText = formatBDT(data.overview.total_ink_revenue || 0); rv.title = formatBDT(data.overview.total_ink_revenue || 0);
-                }
-                allPrinters = data.printers || [];
-                const pSelect = document.getElementById('printer-select');
-                pSelect.innerHTML = allPrinters.length
-                    ? allPrinters.map(p => `<option value="${esc(p.product_id)}">${esc(p.product_name)} (${p.total_units_sold} sold)</option>`).join('')
-                    : '<option value="">No printers found</option>';
-                allInks = data.inks || [];
-                const iSelect = document.getElementById('ink-select');
-                iSelect.innerHTML = allInks.length
-                    ? allInks.map(i => `<option value="${esc(i.product_id)}">${esc(i.product_name)} (${i.total_units_sold} sold)</option>`).join('')
-                    : '<option value="">No inks found</option>';
-                allRefillAlerts = data.refill_alerts || [];
-                renderRefillTable(allRefillAlerts);
-
-                const ms = Math.round(performance.now() - t0);
-                document.getElementById('load-time-text').textContent = `Loaded in ${(ms/1000).toFixed(1)}s`;
-
-                // Load only the visible tab's matrix (was eagerly loading both, incl. 39s query)
-                p2iLoaded = false; i2pLoaded = false;
-                if (activeTab === 'p2i' && allPrinters.length) await onPrinterSelected(allPrinters[0].product_id);
-                if (activeTab === 'i2p' && allInks.length) await onInkSelected(allInks[0].product_id);
-                lucide.createIcons();
+                container.innerHTML = html;
+                refreshIcons();
             } catch (err) {
-                console.error('Failed to load ink dependency data:', err);
-                showError('Could not load dependency data. Check the database connection, then try Refresh.');
-            } finally {
-                if (icon) icon.classList.remove('animate-spin');
-                if (btn) btn.disabled = false;
+                container.innerHTML = '<p class="px-3 py-4 text-xs text-slate-400">Menus could not be loaded.</p>';
             }
         }
-
-        async function onPrinterSelected(printerId) {
-            if (!printerId) return;
-            if (printerAbort) printerAbort.abort();
-            printerAbort = new AbortController();
-            if (printerCache.has(printerId)) { p2iLoaded = true; renderPrinterMatrix(printerCache.get(printerId)); return; }
-            const tbody = document.getElementById('p2i-table-body');
-            tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8"><div class="skeleton h-6 w-full mb-2"></div><div class="skeleton h-6 w-4/5 mb-2"></div><div class="skeleton h-6 w-3/5"></div></td></tr>';
-            try {
-                const res = await fetch(`/api/ink-dependency/printer/${encodeURIComponent(printerId)}`, { signal: printerAbort.signal });
-                if (!res.ok) throw new Error('Server returned ' + res.status);
-                const data = await res.json();
-                printerCache.set(printerId, data);
-                p2iLoaded = true;
-                renderPrinterMatrix(data);
-            } catch (err) {
-                if (err.name === 'AbortError') return;
-                console.error('Failed to load printer matrix:', err);
-                tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-rose-500 font-medium">Failed to load ink matrix.</td></tr>';
-            }
-        }
-
-        function renderPrinterMatrix(data) {
-            if (!data || !data.printer) return;
-            const banner = document.getElementById('selected-printer-banner');
-            banner.classList.remove('hidden');
-            const pn = document.getElementById('sp-name');
-            pn.innerText = data.printer.product_name || '—'; pn.title = data.printer.product_name || '';
-            const pid = document.getElementById('sp-id');
-            pid.innerText = data.printer.product_id || '—';
-            document.getElementById('sp-stock').innerText = `${(data.printer.warehouse_stock || 0).toLocaleString('en-US')} units`;
-            document.getElementById('sp-sold').innerText = `${(data.printer.printer_units_sold || 0).toLocaleString('en-US')} sold`;
-            document.getElementById('sp-owners').innerText = `${(data.printer.total_buyers || 0).toLocaleString('en-US')} clients`;
-            document.getElementById('sp-spend').innerText = formatBDT(data.total_ink_spend || 0);
-            const items = data.consumables || [];
-            document.getElementById('p2i-items-count').textContent = `${items.length} items`;
-            const tbody = document.getElementById('p2i-table-body');
-            if (!items.length) { tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-slate-400">No linked consumables found for this printer yet.</td></tr>'; return; }
-            tbody.innerHTML = items.map(c => {
-                const stock = c.warehouse_stock || 0;
-                const stockBadge = stock > 10
-                    ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">In Stock (${stock})</span>`
-                    : (stock > 0 ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">Low Stock (${stock})</span>` : '<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">Out of Stock</span>');
-                const colBadge = c.color_badge || 'bg-slate-100 text-slate-700 border-slate-200';
-                const colDot = c.color_dot || '#64748b';
-                const colText = c.color || 'Black (Mono)';
-                return `
-                    <tr class="hover:bg-slate-50 transition">
-                        <td class="px-4 py-3"><div class="font-bold text-slate-900">${esc(c.ink_name)}</div><span class="text-[10px] text-slate-400 font-mono">${esc(c.ink_id)}</span></td>
-                        <td class="px-4 py-3 text-slate-500">${esc(c.category_name)}</td>
-                        <td class="px-3 py-3 text-center">
-                            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-bold border ${colBadge}">
-                                <span class="w-2 h-2 rounded-full shrink-0" style="background-color: ${colDot};"></span>
-                                <span>${esc(colText)}</span>
-                            </span>
-                        </td>
-                        <td class="px-4 py-3 text-center">${stockBadge}</td>
-                        <td class="px-4 py-3 text-right font-extrabold text-blue-600">${(c.total_units_bought || 0).toLocaleString('en-US')}</td>
-                        <td class="px-4 py-3 text-right font-bold text-slate-800">${formatBDT(c.total_spent)}</td>
-                        <td class="px-4 py-3 text-center"><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700"><i data-lucide="clock" class="w-3 h-3"></i>~${c.est_cycle_days || 0} days</span></td>
-                        <td class="px-4 py-3 text-center"><span class="px-2 py-0.5 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">+${c.restock_recommendation || 0} pcs</span></td>
-                    </tr>`;
-            }).join('');
-            lucide.createIcons();
-        }
-
-        async function onInkSelected(inkId) {
-            if (!inkId) return;
-            if (inkAbort) inkAbort.abort();
-            inkAbort = new AbortController();
-            if (inkCache.has(inkId)) { i2pLoaded = true; renderInkMatrix(inkCache.get(inkId)); return; }
-            const pTbody = document.getElementById('i2p-printers-tbody');
-            const bTbody = document.getElementById('i2p-buyers-tbody');
-            pTbody.innerHTML = '<tr><td colspan="4" class="px-4 py-6"><div class="skeleton h-5 w-full mb-2"></div><div class="skeleton h-5 w-4/5"></div></td></tr>';
-            bTbody.innerHTML = '<tr><td colspan="4" class="px-4 py-6"><div class="skeleton h-5 w-full mb-2"></div><div class="skeleton h-5 w-4/5"></div></td></tr>';
-            try {
-                const res = await fetch(`/api/ink-dependency/ink/${encodeURIComponent(inkId)}`, { signal: inkAbort.signal });
-                if (!res.ok) throw new Error('Server returned ' + res.status);
-                const data = await res.json();
-                inkCache.set(inkId, data);
-                i2pLoaded = true;
-                renderInkMatrix(data);
-            } catch (err) {
-                if (err.name === 'AbortError') return;
-                console.error('Failed to load ink matrix:', err);
-                pTbody.innerHTML = '<tr><td colspan="4" class="px-4 py-6 text-center text-rose-500 font-medium">Failed to load printers.</td></tr>';
-                bTbody.innerHTML = '<tr><td colspan="4" class="px-4 py-6 text-center text-rose-500 font-medium">Failed to load buyers.</td></tr>';
-            }
-        }
-
-        function renderInkMatrix(data) {
-            if (!data || !data.ink) return;
-            const banner = document.getElementById('selected-ink-banner');
-            banner.classList.remove('hidden');
-            const sn = document.getElementById('si-name');
-            sn.innerText = data.ink.product_name || '—'; sn.title = data.ink.product_name || '';
-            document.getElementById('si-id').innerText = data.ink.product_id || '—';
-            document.getElementById('si-stock').innerText = `${(data.ink.warehouse_stock || 0).toLocaleString('en-US')} units`;
-            document.getElementById('si-units').innerText = `${(data.ink.total_units_sold || 0).toLocaleString('en-US')} sold`;
-            document.getElementById('si-rev').innerText = formatBDT(data.ink.total_revenue || 0);
-            document.getElementById('si-buyers').innerText = `${(data.ink.total_buyers || 0).toLocaleString('en-US')} clients`;
-            const printers = data.printers || [];
-            document.getElementById('i2p-printers-count').textContent = `${printers.length} printers`;
-            const pTbody = document.getElementById('i2p-printers-tbody');
-            pTbody.innerHTML = printers.length ? printers.map(p => `
-                <tr class="hover:bg-slate-50 transition">
-                    <td class="px-4 py-2.5"><div class="font-bold text-slate-900">${esc(p.printer_name)}</div><span class="text-[10px] text-slate-400 font-mono">${esc(p.printer_id)}</span></td>
-                    <td class="px-3 py-2.5 text-center text-slate-600 font-bold">${(p.printer_stock || 0).toLocaleString('en-US')}</td>
-                    <td class="px-3 py-2.5 text-right font-extrabold text-blue-600">${(p.printer_units_owned || 0).toLocaleString('en-US')}</td>
-                    <td class="px-4 py-2.5 text-center"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700">${p.shared_customers_count || 0} buyers</span></td>
-                </tr>`).join('')
-                : '<tr><td colspan="4" class="px-4 py-6 text-center text-slate-400">No linked printer models found.</td></tr>';
-            const buyers = data.top_buyers || [];
-            document.getElementById('i2p-buyers-count').textContent = `${buyers.length} clients`;
-            const bTbody = document.getElementById('i2p-buyers-tbody');
-            bTbody.innerHTML = buyers.length ? buyers.map(b => `
-                <tr class="hover:bg-slate-50 transition">
-                    <td class="px-4 py-2.5"><div class="font-bold text-slate-900">${esc(b.customer_name)}</div><span class="text-[10px] text-slate-500 font-mono">${esc(b.phone || '-')}</span></td>
-                    <td class="px-3 py-2.5 text-right font-bold text-blue-600">${(b.units_bought || 0).toLocaleString('en-US')}</td>
-                    <td class="px-3 py-2.5 text-right font-bold text-slate-800">${formatBDT(b.total_spent)}</td>
-                    <td class="px-4 py-2.5 text-center text-slate-500 text-[11px] whitespace-nowrap">${esc(b.last_bought_formatted || '-')}</td>
-                </tr>`).join('')
-                : '<tr><td colspan="4" class="px-4 py-6 text-center text-slate-400">No buyers found for this ink.</td></tr>';
-            lucide.createIcons();
-        }
-
-        function renderRefillTable(alerts) {
-            const tbody = document.getElementById('refill-table-body');
-            document.getElementById('refill-count-badge').textContent = `${(alerts || []).length} alerts`;
-            if (!alerts || !alerts.length) { tbody.innerHTML = '<tr><td colspan="6" class="px-5 py-8 text-center text-slate-400">No overdue refill alerts detected.</td></tr>'; return; }
-            tbody.innerHTML = alerts.map(a => `
-                <tr class="hover:bg-slate-50 transition">
-                    <td class="px-5 py-3"><div class="font-bold text-slate-900">${esc(a.customer_name)}</div><div class="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5"><i data-lucide="phone" class="w-3 h-3 text-slate-400 shrink-0"></i><span class="truncate max-w-[240px]">${esc(a.phone)} · ${esc(a.address || '-')}</span></div></td>
-                    <td class="px-4 py-3"><div class="font-bold text-slate-800 truncate max-w-[220px]" title="${esc(a.last_product_name)}">${esc(a.last_product_name)}</div><span class="text-[10px] text-slate-400">${esc(a.category_name)}</span></td>
-                    <td class="px-4 py-3 text-center text-slate-600 whitespace-nowrap">${esc(a.last_purchase_formatted)}</td>
-                    <td class="px-4 py-3 text-center font-extrabold text-slate-900 whitespace-nowrap">${a.days_since_purchase} days ago</td>
-                    <td class="px-4 py-3 text-center"><span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${esc(a.urgency_badge)}">${esc(a.urgency)}</span></td>
-                    <td class="px-5 py-3 text-center"><a href="tel:${esc(a.phone)}" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition border border-emerald-200 whitespace-nowrap"><i data-lucide="phone-call" class="w-3 h-3"></i>Call</a></td>
-                </tr>
-            `).join('');
-            lucide.createIcons();
-        }
-
-        function filterRefillTable() {
-            const query = (document.getElementById('refill-search-input').value || '').toLowerCase().trim();
-            document.getElementById('refill-search-clear').classList.toggle('hidden', !query);
-            if (!query) { renderRefillTable(allRefillAlerts); return; }
-            const filtered = allRefillAlerts.filter(a =>
-                (a.customer_name && a.customer_name.toLowerCase().includes(query)) ||
-                (a.last_product_name && a.last_product_name.toLowerCase().includes(query)) ||
-                (a.phone && a.phone.includes(query)) ||
-                (a.address && a.address.toLowerCase().includes(query))
-            );
-            renderRefillTable(filtered);
-        }
-
-        document.getElementById('printer-select').addEventListener('change', (e) => onPrinterSelected(e.target.value));
-        document.getElementById('ink-select').addEventListener('change', (e) => onInkSelected(e.target.value));
-        document.getElementById('refill-search-input').addEventListener('input', () => {
-            clearTimeout(refillTimer);
-            refillTimer = setTimeout(filterRefillTable, 120);
+        document.getElementById('sidebar-nav-container').addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-menu-toggle]');
+            if (!btn) return;
+            const id = btn.dataset.menuToggle;
+            const open = document.getElementById(`${id}-submenu`).classList.toggle('hidden') === false;
+            btn.setAttribute('aria-expanded', String(open));
+            document.getElementById(`${id}-arrow`)?.classList.toggle('rotate-90', open);
         });
 
+        // ---------- State and helpers ----------
+        const state = { isAdmin: false, printers: [], inks: [], alerts: [], overview: {}, current: null, cache: new Map(), activeIndex: -1, matches: [] };
+        function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+        function refreshIcons() { if (window.lucide) lucide.createIcons(); }
+        const fmtInt = n => Math.round(Number(n) || 0).toLocaleString('en-US');
+        function formatBDT(amount) {
+            const a = Number(amount) || 0;
+            if (Math.abs(a) >= 10000000) return '৳' + (a / 10000000).toFixed(2) + ' Cr';
+            if (Math.abs(a) >= 100000) return '৳' + (a / 100000).toFixed(2) + ' Lakh';
+            return '৳' + Math.round(a).toLocaleString('en-US');
+        }
+        const clean = s => String(s || '').trim();
+        function stockTag(qty) {
+            const n = Number(qty);
+            if (qty == null || Number.isNaN(n)) return '<span class="tag tag-guess">Stock unknown</span>';
+            if (n <= 0) return '<span class="tag tag-bad">Out of stock</span>';
+            return `<span class="tag tag-good num">${fmtInt(n)} in stock</span>`;
+        }
+        function safeDot(c) { return /^#[0-9a-fA-F]{3,8}$/.test(String(c || '')) ? c : '#94a3b8'; }
+        function dateLabel(iso) {
+            const d = iso ? new Date(String(iso).slice(0, 10) + 'T00:00:00') : null;
+            return d && !isNaN(d) ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'unknown date';
+        }
+        async function api(url, options = {}) {
+            const res = await fetch(url, { headers: { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}) }, ...options });
+            if (res.status === 401) { window.location.href = '/login'; throw new Error('Please sign in again.'); }
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(typeof body.message === 'string' ? body.message : 'The request failed.');
+            return body;
+        }
+        function showError(msg) { const b = document.getElementById('error-banner'); b.textContent = msg; b.classList.remove('hidden'); b.classList.add('flex'); }
+        function hideError() { const b = document.getElementById('error-banner'); b.classList.add('hidden'); b.classList.remove('flex'); }
+        function toast(text) { const t = document.getElementById('toast'); t.textContent = text; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 3000); }
+
+        // ---------- Loading ----------
+        async function loadAll() {
+            hideError();
+            const icon = document.getElementById('refresh-icon');
+            icon?.classList.add('animate-spin');
+            document.getElementById('calls').innerHTML = Array.from({ length: 4 }, () => '<div class="py-3"><div class="skeleton h-4 w-2/3 mb-2"></div><div class="skeleton h-3 w-1/2"></div></div>').join('');
+            try {
+                const data = await api('/api/ink-dependency/bootstrap');
+                state.isAdmin = !!data.current_user?.is_admin;
+                state.printers = (data.printers || []).map(p => ({ ...p, product_name: clean(p.product_name) }));
+                state.inks = (data.inks || []).map(i => ({ ...i, product_name: clean(i.product_name) }));
+                state.alerts = data.refill_alerts || [];
+                state.overview = data.overview || {};
+                state.cache.clear();
+                renderSetup();
+                renderQuick();
+                renderCalls();
+                if (state.current) openItem(state.current.kind, state.current.id);
+            } catch (err) {
+                showError(ReportUI.message(err, 'Printer and ink data could not be loaded.'));
+                ReportUI.error('calls', ReportUI.message(err, 'Not loaded.'), loadAll);
+            } finally {
+                icon?.classList.remove('animate-spin');
+            }
+        }
+
+        function renderSetup() {
+            const o = state.overview;
+            const confirmed = Number(o.total_confirmed_relations) || 0;
+            const printers = state.printers.length;
+            const withConfirmed = Number(o.printers_with_confirmed ?? NaN);
+            document.getElementById('setup-text').textContent = Number.isFinite(withConfirmed)
+                ? `${fmtInt(withConfirmed)} of ${fmtInt(printers)} printers have confirmed inks.`
+                : `${fmtInt(confirmed)} confirmed printer–ink match${confirmed === 1 ? '' : 'es'} across ${fmtInt(printers)} printers.`;
+            const pct = printers ? Math.min(100, (Number.isFinite(withConfirmed) ? withConfirmed : Math.min(confirmed, printers)) / printers * 100) : 0;
+            document.getElementById('setup-bar').style.width = pct + '%';
+            document.getElementById('setup-hint').textContent = confirmed === 0
+                ? (state.isAdmin ? 'Nothing is confirmed yet, so every match below is a guess from sales. Open a printer and press Confirm on the inks you know fit.' : 'Nothing is confirmed yet. Ask an Admin to confirm the inks that fit each printer.')
+                : 'Confirmed matches show as solid green lines.';
+        }
+
+        function renderQuick() {
+            const top = [...state.printers].sort((a, b) => (b.total_units_sold || 0) - (a.total_units_sold || 0)).slice(0, 6);
+            document.getElementById('quick').innerHTML = '<span class="text-[12.5px] text-[var(--muted)] font-semibold">Most sold printers:</span>'
+                + top.map(p => `<button type="button" class="chip" data-open-kind="printer" data-open-id="${esc(p.product_id)}">${esc(p.product_name.replace(/\s*\(.*$/, '').slice(0, 34))}</button>`).join('');
+        }
+
+        // ---------- Lookup ----------
+        function searchItems(q) {
+            const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+            const match = name => words.every(w => name.toLowerCase().includes(w));
+            const printers = state.printers.filter(p => match(`${p.product_name} ${p.product_id} ${p.brand || ''}`)).slice(0, 6).map(p => ({ kind: 'printer', id: p.product_id, name: p.product_name, sub: `${fmtInt(p.unique_owners)} customers own one`, stock: p.current_stock }));
+            const inks = state.inks.filter(i => match(`${i.product_name} ${i.product_id} ${i.ink_type || ''}`)).slice(0, 8).map(i => ({ kind: 'ink', id: i.product_id, name: i.product_name, sub: `${i.ink_type || 'Consumable'}, ${fmtInt(i.total_units_sold)} sold`, stock: i.current_stock }));
+            return [...printers, ...inks];
+        }
+        function renderResults() {
+            const q = document.getElementById('lookup').value.trim();
+            const box = document.getElementById('results');
+            const input = document.getElementById('lookup');
+            if (q.length < 2) { box.hidden = true; input.setAttribute('aria-expanded', 'false'); return; }
+            state.matches = searchItems(q);
+            state.activeIndex = state.matches.length ? 0 : -1;
+            box.innerHTML = state.matches.length ? state.matches.map((m, i) => `<button type="button" role="option" class="pick ${i === 0 ? 'is-active' : ''}" data-open-kind="${m.kind}" data-open-id="${esc(m.id)}" aria-selected="${i === 0}">
+                    <span class="kind ${m.kind === 'printer' ? 'kind-printer' : 'kind-ink'}">${m.kind === 'printer' ? 'Printer' : 'Ink'}</span>
+                    <span class="min-w-0"><span class="block text-[13.5px] font-bold truncate">${esc(m.name)}</span><span class="block text-[11.5px] text-[var(--muted)] truncate">${esc(m.sub)}</span></span>
+                    ${stockTag(m.stock)}</button>`).join('')
+                : '<p class="px-3 py-4 text-[12.5px] text-[var(--muted)]">Nothing matches. Try part of the model, like “L130” or “12A”.</p>';
+            box.hidden = false;
+            input.setAttribute('aria-expanded', 'true');
+        }
+        let lookupTimer = null;
+        const lookup = document.getElementById('lookup');
+        lookup.addEventListener('input', () => { clearTimeout(lookupTimer); lookupTimer = setTimeout(renderResults, 120); });
+        lookup.addEventListener('focus', renderResults);
+        lookup.addEventListener('keydown', e => {
+            const picks = [...document.querySelectorAll('#results .pick')];
+            if (!picks.length) return;
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                state.activeIndex = (state.activeIndex + (e.key === 'ArrowDown' ? 1 : -1) + picks.length) % picks.length;
+                picks.forEach((p, i) => { p.classList.toggle('is-active', i === state.activeIndex); p.setAttribute('aria-selected', String(i === state.activeIndex)); });
+                picks[state.activeIndex].scrollIntoView({ block: 'nearest' });
+            } else if (e.key === 'Enter' && state.activeIndex >= 0) {
+                e.preventDefault();
+                picks[state.activeIndex].click();
+            } else if (e.key === 'Escape') {
+                document.getElementById('results').hidden = true;
+            }
+        });
+        document.addEventListener('click', e => {
+            const opener = e.target.closest('[data-open-kind]');
+            if (opener) {
+                openItem(opener.dataset.openKind, opener.dataset.openId);
+                document.getElementById('results').hidden = true;
+                return;
+            }
+            if (!e.target.closest('.lookup')) document.getElementById('results').hidden = true;
+        });
+
+        // ---------- The wiring diagram ----------
+        async function openItem(kind, id) {
+            state.current = { kind, id };
+            const answer = document.getElementById('answer');
+            const item = (kind === 'printer' ? state.printers : state.inks).find(x => x.product_id === id);
+            if (item) lookup.value = item.product_name;
+            answer.innerHTML = '<div class="skeleton h-6 w-1/2 mb-4"></div>' + Array.from({ length: 4 }, () => '<div class="skeleton h-14 w-full mb-3"></div>').join('');
+            const url = kind === 'printer' ? `/api/ink-dependency/printer/${encodeURIComponent(id)}` : `/api/ink-dependency/ink/${encodeURIComponent(id)}`;
+            try {
+                let data = state.cache.get(kind + id);
+                if (!data) { data = await api(url); state.cache.set(kind + id, data); }
+                if (state.current?.id !== id) return;
+                if (kind === 'printer') renderPrinter(data); else renderInk(data);
+                refreshIcons();
+                if (window.innerWidth < 1280) answer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            } catch (err) {
+                ReportUI.error(answer, ReportUI.message(err, 'This item could not be loaded.'), () => openItem(kind, id));
+            }
+        }
+
+        function anchorCard(kindLabel, name, facts, stock) {
+            return `<div class="anchor"><div class="panel p-4" style="border-color:#c9d4fb">
+                <span class="kind ${kindLabel === 'Printer' ? 'kind-printer' : 'kind-ink'}">${kindLabel}</span>
+                <h3 class="mt-2 text-[17px] font-extrabold leading-snug">${esc(name)}</h3>
+                <div class="mt-2">${stockTag(stock)}</div>
+                <dl class="mt-3 space-y-1.5 text-[12.5px]">${facts.map(([k, v]) => `<div class="flex justify-between gap-3"><dt class="text-[var(--ink-soft)]">${esc(k)}</dt><dd class="font-bold num text-right">${esc(v)}</dd></div>`).join('')}</dl>
+            </div></div>`;
+        }
+
+        function renderPrinter(d) {
+            const p = d.printer || {};
+            const confirmed = d.confirmed_inks || [];
+            const guesses = d.possible_inks || [];
+            const facts = [['Sold', `${fmtInt(p.printer_units_sold)} units`], ['Customers who own one', fmtInt(p.total_buyers)], ['Ink they bought', formatBDT(d.total_ink_spend)]];
+            const confirmedHtml = confirmed.map(c => `<div class="end is-confirmed">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div class="min-w-0 flex items-start gap-2"><span class="dot mt-1" style="background:${safeDot(c.color_dot)}"></span>
+                            <span><span class="block text-[13.5px] font-bold">${esc(clean(c.ink_name))}</span><span class="block text-[11.5px] text-[var(--muted)]">${esc(c.color || '')}${c.notes ? ' / ' + esc(c.notes) : ''}</span></span></div>
+                        <div class="flex items-center gap-2">${stockTag(c.warehouse_stock)}${state.isAdmin ? `<button type="button" class="btn btn-sm" data-remove="${esc(c.relation_id)}" data-name="${esc(clean(c.ink_name))}">Remove</button>` : ''}</div>
+                    </div>
+                    <p class="mt-1.5 text-[11.5px]" style="color:var(--good)">Confirmed${c.source ? ' from ' + esc(c.source) : ''}</p>
+                </div>`).join('');
+            const guessHtml = guesses.map(c => `<div class="end">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div class="min-w-0 flex items-start gap-2"><span class="dot mt-1" style="background:${safeDot(c.color_dot)}"></span>
+                            <span><span class="block text-[13.5px] font-bold">${esc(clean(c.ink_name))}</span>
+                            <span class="block text-[11.5px] text-[var(--muted)] num">${fmtInt(c.total_units_bought)} bought by printer owners${c.est_cycle_days ? `, refill about every ${fmtInt(c.est_cycle_days)} days` : ''}</span></span></div>
+                        <div class="flex items-center gap-2">${stockTag(c.warehouse_stock)}${state.isAdmin ? `<button type="button" class="btn btn-sm btn-good" data-confirm-printer="${esc(p.product_id)}" data-confirm-ink="${esc(c.ink_id)}" data-name="${esc(clean(c.ink_name))}">Confirm</button>` : ''}</div>
+                    </div>
+                    <p class="mt-1.5 text-[11.5px] text-[var(--muted)]">Bought together only — not checked</p>
+                </div>`).join('');
+            document.getElementById('answer').innerHTML = `
+                <div class="wiring wire-in">
+                    ${anchorCard('Printer', clean(p.product_name), facts, p.warehouse_stock)}
+                    <div class="spine" aria-hidden="true"></div>
+                    <div class="ends">
+                        <p class="group-label" style="color:var(--good)">Confirmed to fit (${fmtInt(confirmed.length)})</p>
+                        ${confirmedHtml || `<p class="text-[12.5px] text-[var(--ink-soft)] mb-2">No ink is confirmed for this printer yet.${state.isAdmin ? ' Confirm the ones you know fit from the list below.' : ''}</p>`}
+                        <p class="group-label mt-3">Bought together by its owners (${fmtInt(guesses.length)})</p>
+                        ${guessHtml || '<p class="text-[12.5px] text-[var(--ink-soft)]">No ink purchases found for this printer\'s owners.</p>'}
+                    </div>
+                </div>`;
+        }
+
+        function renderInk(d) {
+            const ink = d.ink || {};
+            const confirmed = d.confirmed_printers || [];
+            const guesses = d.possible_printers || [];
+            const buyers = (d.top_buyers || []).slice(0, 6);
+            const facts = [['Sold', `${fmtInt(ink.total_units_sold)} units`], ['Customers', fmtInt(ink.total_buyers)], ['Revenue', formatBDT(ink.total_revenue)]];
+            const row = (p, isConfirmed) => `<div class="end ${isConfirmed ? 'is-confirmed' : ''}">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div class="min-w-0"><span class="block text-[13.5px] font-bold">${esc(clean(p.printer_name))}</span>
+                            <span class="block text-[11.5px] ${isConfirmed ? '' : 'text-[var(--muted)]'}" style="${isConfirmed ? 'color:var(--good)' : ''}">${isConfirmed ? 'Confirmed' + (p.source ? ' from ' + esc(p.source) : '') : `${fmtInt(p.shared_customers_count)} customers bought both — not checked`}</span></div>
+                        <div class="flex items-center gap-2">${stockTag(p.printer_stock)}${state.isAdmin ? (isConfirmed
+                            ? `<button type="button" class="btn btn-sm" data-remove="${esc(p.relation_id)}" data-name="${esc(clean(p.printer_name))}">Remove</button>`
+                            : `<button type="button" class="btn btn-sm btn-good" data-confirm-printer="${esc(p.printer_id)}" data-confirm-ink="${esc(ink.product_id)}" data-name="${esc(clean(p.printer_name))}">Confirm</button>`) : ''}</div>
+                    </div></div>`;
+            document.getElementById('answer').innerHTML = `
+                <div class="wiring wire-in">
+                    ${anchorCard('Ink', clean(ink.product_name), facts, ink.warehouse_stock)}
+                    <div class="spine" aria-hidden="true"></div>
+                    <div class="ends">
+                        <p class="group-label" style="color:var(--good)">Printers it is confirmed for (${fmtInt(confirmed.length)})</p>
+                        ${confirmed.map(p => row(p, true)).join('') || '<p class="text-[12.5px] text-[var(--ink-soft)] mb-2">No printer is confirmed for this ink yet.</p>'}
+                        <p class="group-label mt-3">Printers its buyers also bought (${fmtInt(guesses.length)})</p>
+                        ${guesses.map(p => row(p, false)).join('') || '<p class="text-[12.5px] text-[var(--ink-soft)]">No shared printer purchases found.</p>'}
+                    </div>
+                </div>
+                ${buyers.length ? `<div class="mt-6 pt-5 border-t border-[var(--line)]"><h4 class="text-[14px] font-extrabold">Biggest buyers of this ink</h4>
+                    <div class="mt-2 grid grid-cols-1 md:grid-cols-2 gap-x-6">${buyers.map(b => `<div class="call"><div class="min-w-0"><p class="text-[13px] font-bold truncate">${esc(b.customer_name)}</p>
+                        <p class="text-[11.5px] text-[var(--ink-soft)] num">${fmtInt(b.units_bought)} units, last ${esc(dateLabel(b.last_bought_date))}</p></div>${callButton(b.phone)}</div>`).join('')}</div></div>` : ''}`;
+        }
+
+        // ---------- Refill calls ----------
+        function callButton(phone) {
+            const tel = String(phone || '').replace(/[^0-9+]/g, '');
+            return tel.length >= 7 ? `<a class="btn btn-sm" href="tel:${esc(tel)}"><i data-lucide="phone" class="w-3.5 h-3.5"></i>Call</a>` : '<span class="tag tag-guess">No phone</span>';
+        }
+        function renderCalls() {
+            const q = document.getElementById('call-search').value.trim().toLowerCase();
+            const rows = state.alerts.filter(a => !q || `${a.customer_name} ${a.last_product_name}`.toLowerCase().includes(q))
+                .sort((a, b) => (a.days_since_purchase ?? 1e9) - (b.days_since_purchase ?? 1e9));
+            const box = document.getElementById('calls');
+            box.innerHTML = rows.length ? rows.map(a => `<div class="call">
+                    <div class="min-w-0"><p class="text-[13px] font-bold leading-snug">${esc(a.customer_name)}</p>
+                        <p class="text-[11.5px] text-[var(--ink-soft)] truncate" title="${esc(a.last_product_name)}">Last bought ${esc(clean(a.last_product_name))}</p>
+                        <p class="text-[11.5px] num" style="color:var(--warn)">${fmtInt(a.days_since_purchase)} days ago, on ${esc(dateLabel(a.last_purchase_date))}</p></div>
+                    <div>${callButton(a.phone)}</div>
+                </div>`).join('') : `<p class="py-6 text-[12.5px] text-[var(--muted)]">${state.alerts.length ? 'No customer matches.' : 'No customer is due for a refill.'}</p>`;
+            document.getElementById('calls-count').textContent = state.alerts.length ? `${fmtInt(rows.length)} of ${fmtInt(state.alerts.length)} customers, the most recent first` : '';
+            refreshIcons();
+        }
+        let callTimer = null;
+        document.getElementById('call-search').addEventListener('input', () => { clearTimeout(callTimer); callTimer = setTimeout(renderCalls, 150); });
+
+        // ---------- Admin: confirm / remove ----------
+        let pending = null;
+        function openDialog(cfg) {
+            pending = cfg;
+            document.getElementById('dlg-title').textContent = cfg.title;
+            document.getElementById('dlg-text').textContent = cfg.text;
+            document.getElementById('dlg-note-wrap').classList.toggle('hidden', !cfg.withNote);
+            document.getElementById('dlg-note').value = '';
+            const ok = document.getElementById('dlg-ok');
+            ok.textContent = cfg.ok;
+            ok.className = cfg.danger ? 'btn' : 'btn btn-good';
+            ok.style.cssText = cfg.danger ? 'background:var(--bad);color:#fff;border-color:var(--bad)' : '';
+            document.getElementById('dlg-error').classList.add('hidden');
+            document.getElementById('dialog').hidden = false;
+            ok.focus();
+        }
+        function closeDialog() { document.getElementById('dialog').hidden = true; pending = null; }
+        document.getElementById('dialog').addEventListener('click', e => { if (e.target.id === 'dialog' || e.target.closest('[data-close]')) closeDialog(); });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.getElementById('dialog').hidden) closeDialog(); });
+        document.getElementById('dlg-ok').addEventListener('click', async () => {
+            if (!pending) return;
+            const ok = document.getElementById('dlg-ok');
+            ok.disabled = true;
+            try {
+                await pending.run(document.getElementById('dlg-note').value.trim());
+                const msg = pending.done;
+                closeDialog();
+                toast(msg);
+                await loadAll();
+            } catch (err) {
+                const e = document.getElementById('dlg-error');
+                e.textContent = ReportUI.message(err, 'That did not work. Please try again.');
+                e.classList.remove('hidden');
+            } finally {
+                ok.disabled = false;
+            }
+        });
+        document.getElementById('answer').addEventListener('click', e => {
+            const c = e.target.closest('[data-confirm-printer]');
+            if (c) {
+                const printer = state.printers.find(p => p.product_id === c.dataset.confirmPrinter);
+                const ink = state.inks.find(i => i.product_id === c.dataset.confirmInk);
+                openDialog({
+                    title: 'Confirm this match?',
+                    text: `“${ink?.product_name || c.dataset.confirmInk}” fits “${printer?.product_name || c.dataset.confirmPrinter}”. Staff will see it as safe to sell with this printer.`,
+                    ok: 'Confirm match', done: 'Match confirmed.', withNote: true,
+                    run: note => api('/api/ink-dependency/relations', { method: 'POST', body: JSON.stringify({ printer_id: c.dataset.confirmPrinter, ink_id: c.dataset.confirmInk, source: 'Admin confirmed', notes: note }) })
+                });
+                return;
+            }
+            const r = e.target.closest('[data-remove]');
+            if (r) {
+                openDialog({
+                    title: 'Remove this confirmed match?',
+                    text: `“${r.dataset.name}” will no longer show as confirmed. Its sales history is not changed.`,
+                    ok: 'Remove match', done: 'Match removed.', danger: true,
+                    run: () => api(`/api/ink-dependency/relations/${encodeURIComponent(r.dataset.remove)}`, { method: 'DELETE' })
+                });
+            }
+        });
+
+        document.getElementById('refresh-btn').addEventListener('click', loadAll);
+        refreshIcons();
         loadSidebarMenus();
-        loadAllInkData();
+        loadAll();
     </script>
-    <script src="/static/ai_assistant.js"></script>
+    <script src="/static/ai_assistant.js?v=8"></script>
 </body>
 </html>

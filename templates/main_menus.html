@@ -3,60 +3,52 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Main Menu Management - Printer Analytics</title>
-    <!-- Tailwind CSS -->
+    <title>Main Menu Management — Printer Analytics</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
-        body { font-family: 'Plus Jakarta Sans', sans-serif; }
-        .sidebar-scroll::-webkit-scrollbar { width: 4px; }
-        .sidebar-scroll::-webkit-scrollbar-track { background: transparent; }
-        .sidebar-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 4px; }
-        .sidebar-nav-item { transition: all 0.15s ease; }
-        .sidebar-nav-item:hover { background: rgba(255,255,255,0.08); padding-left: 1.25rem; }
-        .sidebar-nav-item.active { background: rgba(59, 130, 246, 0.25); border-right: 3px solid #3b82f6; }
-        @media (max-width: 1023px) {
-            .sidebar-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 40; display: none; }
-            .sidebar-overlay.active { display: block; }
-        }
-    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Bengali:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/theme.css">
+    <script src="/static/report_state.js?v=1"></script>
 </head>
-<body class="bg-slate-100 text-slate-800 min-h-screen antialiased">
+<body class="min-h-screen antialiased flex flex-col justify-between">
 
     <!-- ===== SIDEBAR ===== -->
     <aside id="sidebar" class="fixed top-0 left-0 z-50 h-screen w-64 bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white flex flex-col transition-all duration-300 ease-in-out -translate-x-full lg:translate-x-0 shadow-2xl">
         <div class="h-16 flex items-center justify-between px-5 border-b border-white/10 shrink-0">
             <div class="flex items-center gap-3 overflow-hidden">
                 <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-500 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/25 shrink-0">
-                    <i data-lucide="printer" class="w-4.5 h-4.5"></i>
+                    <i data-lucide="printer" class="w-5 h-5"></i>
                 </div>
                 <div class="overflow-hidden">
                     <h1 class="font-bold text-sm leading-tight truncate">Printer Analytics</h1>
-                    <p class="text-[10px] text-slate-400 truncate">Fleet Ops & Intelligence</p>
+                    <p class="text-[10px] text-slate-400 truncate">Fleet Ops &amp; Intelligence</p>
                 </div>
             </div>
-            <button onclick="toggleSidebar()" class="lg:hidden text-slate-400 hover:text-white p-1 rounded-lg">
+            <button onclick="toggleSidebar()" class="lg:hidden text-slate-400 hover:text-white p-1 rounded-lg" aria-label="Close menu">
                 <i data-lucide="x" class="w-5 h-5"></i>
             </button>
         </div>
 
         <nav id="sidebar-nav-container" class="flex-1 overflow-y-auto sidebar-scroll py-4 px-3 space-y-1">
-            <div class="px-3 py-4 text-xs text-slate-500 animate-pulse flex items-center gap-2">
+            <div class="px-3 py-4 text-xs text-slate-500 flex items-center gap-2">
                 <i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i>
-                <span>Loading menus...</span>
+                <span>Loading menus…</span>
             </div>
         </nav>
 
-        <div class="p-4 border-t border-white/10 shrink-0">
-            <div class="flex items-center justify-between text-[11px] text-slate-400">
+        <div class="p-3 border-t border-white/10 shrink-0 space-y-2">
+            <div class="flex items-center justify-between text-[11px] text-slate-400 px-1">
                 <div class="flex items-center gap-1.5">
                     <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                     <span>Database Menus</span>
                 </div>
-                <span class="text-[10px] text-slate-500 font-mono">v2.1</span>
+                <span class="text-[10px] bg-white/10 text-slate-300 px-2 py-0.5 rounded font-mono">v2.1</span>
             </div>
+            <a href="/logout" class="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-xl bg-white/5 hover:bg-rose-600/80 text-slate-300 hover:text-white transition text-xs font-semibold border border-white/10">
+                <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+                <span>Sign Out</span>
+            </a>
         </div>
     </aside>
 
@@ -64,146 +56,137 @@
 
     <!-- ===== MAIN CONTENT WRAPPER ===== -->
     <div id="main-content" class="transition-all duration-300 ease-in-out lg:ml-64 min-h-screen flex flex-col">
-
-        <!-- Top Navbar -->
-        <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+        <!-- Top Sticky Header -->
+        <header class="sticky top-0 z-30 backdrop-blur bg-[rgba(246,245,241,.88)] border-b border-[var(--line)]">
             <div class="px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
                 <div class="flex items-center gap-3">
-                    <button id="sidebar-toggle-btn" onclick="toggleSidebar()" class="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 transition flex items-center justify-center shadow-xs">
+                    <button id="sidebar-toggle-btn" onclick="toggleSidebar()" class="btn !p-2" aria-label="Toggle menu">
                         <i data-lucide="menu" class="w-5 h-5"></i>
                     </button>
-                    <nav class="hidden sm:flex items-center gap-2 text-xs text-slate-500">
-                        <a href="/" class="hover:text-blue-600 transition">Dashboard</a>
-                        <i data-lucide="chevron-right" class="w-3 h-3 text-slate-300"></i>
-                        <span class="text-slate-400">Menus</span>
-                        <i data-lucide="chevron-right" class="w-3 h-3 text-slate-300"></i>
-                        <span class="font-semibold text-slate-800">Main Menu List</span>
+                    <nav class="hidden sm:flex items-center gap-2 text-xs text-[var(--ink-soft)]" aria-label="Breadcrumb">
+                        <a href="/" class="hover:text-[var(--ink)]">Dashboard</a>
+                        <i data-lucide="chevron-right" class="w-3 h-3 text-[var(--muted)]"></i>
+                        <span>Navigation</span>
+                        <i data-lucide="chevron-right" class="w-3 h-3 text-[var(--muted)]"></i>
+                        <span class="font-bold text-[var(--ink)]">Main Menu List</span>
                     </nav>
                 </div>
                 <div class="flex items-center gap-2">
-                    <a href="/menus/sub" class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-xs font-semibold transition">
-                        <i data-lucide="corner-down-right" class="w-3.5 h-3.5"></i>
-                        <span>Go to Submenu List</span>
+                    <a href="/menus/sub" class="btn">
+                        <i data-lucide="corner-down-right" class="w-3.5 h-3.5 text-[var(--accent)]"></i>
+                        <span>Go to Submenus</span>
                     </a>
                 </div>
             </div>
         </header>
 
         <!-- Page Body -->
-        <main class="flex-1 p-4 sm:p-6 lg:p-8 space-y-6">
-
-            <!-- Page Title Card -->
-            <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div class="flex items-center gap-3.5">
-                    <div class="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-md shadow-blue-500/20">
-                        <i data-lucide="layers" class="w-6 h-6"></i>
-                    </div>
-                    <div>
-                        <h2 class="text-xl font-extrabold text-slate-900">Main Menu List &amp; Management</h2>
-                        <p class="text-xs text-slate-500">Create, edit, reorder, or delete top-level navigation categories</p>
-                    </div>
+        <main class="flex-1 px-4 sm:px-6 lg:px-8 py-6 space-y-6 max-w-[1520px] w-full mx-auto">
+            <!-- Hero Title -->
+            <section class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                <div>
+                    <span class="eyebrow">Navigation Hierarchy</span>
+                    <h2 class="text-[26px] font-extrabold tracking-tight text-[var(--ink)] mt-0.5">Main Menu Management</h2>
+                    <p class="text-[13px] text-[var(--ink-soft)] mt-1">Configure top-level category containers, order sequence, and icons rendered in the primary sidebar.</p>
                 </div>
-                <a href="#form-container" class="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-xs">
+                <a href="#form-container" class="btn btn-primary !py-2 !px-4 text-xs font-bold inline-flex items-center gap-1.5">
                     <i data-lucide="plus" class="w-4 h-4"></i>
                     <span>Add New Main Menu</span>
                 </a>
-            </div>
+            </section>
 
             <!-- Add / Edit Form Card -->
-            <div id="form-container" class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs">
-                <div class="flex items-center justify-between pb-4 mb-4 border-b border-slate-100">
-                    <h3 id="form-title" class="text-sm font-bold text-slate-800 flex items-center gap-2">
-                        <i data-lucide="plus-circle" class="w-4 h-4 text-blue-600"></i>
+            <section id="form-container" class="panel p-6 space-y-4">
+                <div class="flex items-center justify-between pb-3 border-b border-[var(--line)]">
+                    <h3 id="form-title" class="panel-title flex items-center gap-2">
+                        <i data-lucide="plus-circle" class="w-4 h-4 text-[var(--accent)]"></i>
                         <span>Add New Main Menu</span>
                     </h3>
-                    <button type="button" onclick="resetForm()" class="text-xs text-slate-500 hover:text-slate-800 underline font-medium">Reset Form</button>
+                    <button type="button" onclick="resetForm()" class="btn !py-1 !px-2.5 !text-xs text-[var(--ink-soft)]">Reset Form</button>
                 </div>
 
                 <form onsubmit="handleFormSubmit(event)" class="space-y-4">
                     <input type="hidden" id="menu-id" value="">
 
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <div>
-                            <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Main Menu Title *</label>
-                            <input type="text" id="menu-title" required placeholder="e.g. Sales Operations" class="w-full text-xs px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 font-medium">
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Subtitle / Category Tag</label>
-                            <input type="text" id="menu-subtitle" placeholder="e.g. Analytics & Reports" class="w-full text-xs px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Direct URL (If no submenus)</label>
-                            <input type="text" id="menu-url" value="#" placeholder="# or /dashboard" class="w-full text-xs px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono">
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <div>
-                            <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Lucide Icon Name</label>
-                            <input type="text" id="menu-icon" value="folder" placeholder="package, users, layers, settings" class="w-full text-xs px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono">
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Section</label>
-                            <input type="text" id="menu-section" value="Analytics Modules" placeholder="Analytics Modules or System" class="w-full text-xs px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
-                        </div>
-                        <div>
-                            <label class="block text-[11px] font-bold text-slate-600 uppercase mb-1">Menu Order (Sort)</label>
-                            <input type="number" id="menu-order" value="1" class="w-full text-xs px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono">
-                        </div>
-                    </div>
-
-                    <div class="flex items-center justify-between pt-2">
-                        <label class="flex items-center gap-2 cursor-pointer text-xs font-medium text-slate-700">
-                            <input type="checkbox" id="menu-active" checked class="rounded text-blue-600 focus:ring-blue-500">
-                            <span>Active (Show in Sidebar)</span>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                        <label class="flex flex-col gap-1">
+                            <span class="eyebrow">Main Menu Title *</span>
+                            <input type="text" id="menu-title" required placeholder="e.g. Sales Operations" class="field">
                         </label>
-                        <button type="submit" id="submit-btn" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-sm flex items-center gap-1.5">
-                            <i data-lucide="check" class="w-4 h-4"></i>
+                        <label class="flex flex-col gap-1">
+                            <span class="eyebrow">Subtitle / Category Tag</span>
+                            <input type="text" id="menu-subtitle" placeholder="e.g. Analytics & Reports" class="field">
+                        </label>
+                        <label class="flex flex-col gap-1">
+                            <span class="eyebrow">Direct URL (If no submenus)</span>
+                            <input type="text" id="menu-url" value="#" placeholder="# or /dashboard" class="field font-mono">
+                        </label>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                        <label class="flex flex-col gap-1">
+                            <span class="eyebrow">Lucide Icon Name</span>
+                            <input type="text" id="menu-icon" value="folder" placeholder="package, users, layers, settings" class="field font-mono">
+                        </label>
+                        <label class="flex flex-col gap-1">
+                            <span class="eyebrow">Sidebar Section Group</span>
+                            <input type="text" id="menu-section" value="Analytics Modules" placeholder="Analytics Modules or System" class="field">
+                        </label>
+                        <label class="flex flex-col gap-1">
+                            <span class="eyebrow">Menu Sort Order</span>
+                            <input type="number" id="menu-order" value="1" class="field font-mono">
+                        </label>
+                    </div>
+
+                    <div class="flex items-center justify-between pt-3 border-t border-[var(--line)]">
+                        <label class="flex items-center gap-2 cursor-pointer select-none text-xs font-semibold text-[var(--ink)]">
+                            <input type="checkbox" id="menu-active" checked class="rounded border-[var(--line)] text-[var(--accent)] focus:ring-[var(--accent)]">
+                            <span>Active (Visible on Sidebar)</span>
+                        </label>
+                        <button type="submit" class="btn btn-primary !py-2.5 !px-5 text-xs font-bold">
                             <span id="submit-btn-text">Save Main Menu</span>
                         </button>
                     </div>
                 </form>
-            </div>
+            </section>
 
-            <!-- Main Menus Table Card -->
-            <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-                <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+            <!-- Main Menus Table -->
+            <section class="panel overflow-hidden">
+                <div class="panel-head">
                     <div>
-                        <h3 class="font-bold text-slate-900 text-sm">All Registered Main Menus</h3>
-                        <p class="text-xs text-slate-500">Top-level categories in the database</p>
+                        <h3 class="panel-title">Main Menus Directory</h3>
+                        <p class="panel-sub">Top-level navigation categories currently registered in the database.</p>
                     </div>
-                    <span id="main-menu-count" class="text-xs font-bold px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg">0 Menus</span>
+                    <span id="main-menu-count" class="tag tag-neutral num">0 Menus</span>
                 </div>
 
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left text-xs sm:text-sm text-slate-600">
-                        <thead class="bg-slate-50 uppercase text-[11px] font-semibold text-slate-500 border-b border-slate-200/80">
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
                             <tr>
-                                <th class="px-5 py-3.5 text-center">Order</th>
-                                <th class="px-5 py-3.5">Main Menu Name</th>
-                                <th class="px-5 py-3.5">Subtitle</th>
-                                <th class="px-5 py-3.5 text-center">Submenus</th>
-                                <th class="px-5 py-3.5">Section</th>
-                                <th class="px-5 py-3.5 text-center">Status</th>
-                                <th class="px-5 py-3.5 text-right">Actions</th>
+                                <th class="c">Order</th>
+                                <th>Menu Title &amp; ID</th>
+                                <th>Subtitle</th>
+                                <th class="c">Nested Submenus</th>
+                                <th>Section Group</th>
+                                <th class="c">Status</th>
+                                <th class="r">Actions</th>
                             </tr>
                         </thead>
-                        <tbody id="main-menu-tbody" class="divide-y divide-slate-100">
-                            <tr><td colspan="7" class="px-5 py-8 text-center text-slate-400">Loading main menus...</td></tr>
+                        <tbody id="main-menu-tbody">
+                            <tr><td colspan="7" class="p-8 text-center text-[var(--muted)]">Loading main menus…</td></tr>
                         </tbody>
                     </table>
                 </div>
-            </div>
-
+            </section>
         </main>
 
-        <footer class="text-center py-5 text-xs text-slate-400 border-t border-slate-200 bg-white">
-            Printer Analytics Dashboard &bull; <strong>Main Menu Management</strong>
+        <footer class="text-center py-5 text-[11.5px] text-[var(--muted)] border-t border-[var(--line)] bg-[var(--paper)]">
+            Printer Analytics · Main Menu Management
         </footer>
     </div>
 
     <script>
-        // Sidebar Toggle
         let isSidebarCollapsed = localStorage.getItem('sidebar_collapsed') === 'true';
         function applySidebarState() {
             const sidebar = document.getElementById('sidebar');
@@ -243,7 +226,6 @@
         }
         applySidebarState();
 
-        // Load Sidebar Navigation Dynamically
         async function loadSidebarMenus() {
             try {
                 const res = await fetch('/api/menus');
@@ -336,54 +318,51 @@
             }
         }
 
-        // ==========================================
-        // MAIN MENU TABLE CRUD
-        // ==========================================
         let cachedMainMenus = [];
 
         async function loadMainMenusTable() {
             try {
-                const res = await fetch('/api/menus/main-list');
+                const res = await fetch('/api/menus?all=true');
                 const list = await res.json();
                 cachedMainMenus = list;
                 document.getElementById('main-menu-count').innerText = `${list.length} Menus`;
 
                 const tbody = document.getElementById('main-menu-tbody');
                 if (!list.length) {
-                    tbody.innerHTML = `<tr><td colspan="7" class="px-5 py-6 text-center text-slate-400">No main menus found. Add one above.</td></tr>`;
+                    tbody.innerHTML = `<tr><td colspan="7" class="p-8 text-center text-[var(--muted)]">No main menus found. Add one above.</td></tr>`;
                     return;
                 }
 
                 tbody.innerHTML = list.map(m => `
-                    <tr class="hover:bg-slate-50 transition text-xs sm:text-sm">
-                        <td class="px-5 py-3.5 text-center font-mono font-bold text-slate-500">#${m.menu_order}</td>
-                        <td class="px-5 py-3.5">
+                    <tr class="hover:bg-[var(--soft)] transition">
+                        <td class="c font-mono font-bold text-[var(--muted)] text-xs">#${m.menu_order}</td>
+                        <td>
                             <div class="flex items-center gap-3">
-                                <div class="w-8 h-8 rounded-lg bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center shrink-0">
+                                <div class="w-8 h-8 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
                                     <i data-lucide="${m.icon || 'folder'}" class="w-4 h-4"></i>
                                 </div>
                                 <div>
-                                    <div class="font-bold text-slate-900">${m.title}</div>
-                                    <div class="text-[11px] font-mono text-slate-400">ID: ${m.id}</div>
+                                    <div class="font-bold text-[var(--ink)]">${m.title}</div>
+                                    <div class="text-[11px] font-mono text-[var(--muted)]">ID: ${m.id}</div>
                                 </div>
                             </div>
                         </td>
-                        <td class="px-5 py-3.5 text-slate-500">${m.subtitle || '-'}</td>
-                        <td class="px-5 py-3.5 text-center">
-                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${m.submenus_count > 0 ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-500'}">
+                        <td class="text-[var(--ink-soft)] font-medium">${m.subtitle || '—'}</td>
+                        <td class="c">
+                            <span class="tag ${m.submenus_count > 0 ? 'tag-accent' : 'tag-neutral'} num">
                                 ${m.submenus_count} submenus
                             </span>
                         </td>
-                        <td class="px-5 py-3.5 text-slate-600">${m.section}</td>
-                        <td class="px-5 py-3.5 text-center">
-                            ${m.is_active ? '<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Active</span>' : '<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-500">Hidden</span>'}
+                        <td class="text-[var(--ink-soft)] font-semibold text-xs">${m.section}</td>
+                        <td class="c">
+                            ${m.is_active ? '<span class="tag tag-good">Active</span>' : '<span class="tag tag-neutral">Hidden</span>'}
                         </td>
-                        <td class="px-5 py-3.5 text-right">
+                        <td class="r">
                             <div class="flex items-center justify-end gap-1.5">
-                                <button onclick="editMainMenu(${m.id})" class="p-1.5 rounded-lg hover:bg-blue-50 text-blue-600 transition" title="Edit Main Menu">
+                                <button onclick="editMainMenu(${m.id})" class="btn !p-2 text-[var(--accent)]" title="Edit Main Menu">
                                     <i data-lucide="edit-3" class="w-4 h-4"></i>
                                 </button>
-                                <button onclick="deleteMainMenu(${m.id}, '${m.title.replace(/'/g, "\\'")}')" class="p-1.5 rounded-lg hover:bg-rose-50 text-rose-600 transition" title="Delete Main Menu">
+                                <button onclick="deleteMainMenu(${m.id}, '${m.title.replace(/'/g, "\\'")}')" class="btn !p-2 text-rose-600" title="Delete Main Menu">
                                     <i data-lucide="trash-2" class="w-4 h-4"></i>
                                 </button>
                             </div>
@@ -429,7 +408,7 @@
             e.preventDefault();
             const id = document.getElementById('menu-id').value;
             const payload = {
-                parent_id: null, // Always null for main menu
+                parent_id: null,
                 title: document.getElementById('menu-title').value.trim(),
                 subtitle: document.getElementById('menu-subtitle').value.trim(),
                 url: document.getElementById('menu-url').value.trim() || '#',
@@ -455,7 +434,7 @@
                 }
                 resetForm();
                 await loadMainMenusTable();
-                await loadSidebarMenus(); // live update sidebar!
+                await loadSidebarMenus();
             } catch (err) {
                 console.error("Failed to save main menu:", err);
                 alert("Error saving main menu to database.");
@@ -469,17 +448,16 @@
             try {
                 await fetch(`/api/menus/${id}`, { method: 'DELETE' });
                 await loadMainMenusTable();
-                await loadSidebarMenus(); // live update sidebar!
+                await loadSidebarMenus();
             } catch (err) {
                 console.error("Failed to delete main menu:", err);
                 alert("Error deleting menu.");
             }
         }
 
-        // Init
         loadSidebarMenus();
         loadMainMenusTable();
     </script>
-    <script src="/static/ai_assistant.js"></script>
+    <script src="/static/ai_assistant.js?v=8"></script>
 </body>
 </html>

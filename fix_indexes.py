@@ -2,8 +2,12 @@ import pymysql
 conn = pymysql.connect(host='127.0.0.1',port=3306,user='root',password='',database='print_db',charset='utf8mb4', autocommit=True)
 cur = conn.cursor()
 indexes = [
+    # sales.SALES_ID was unindexed, so joins of sales to sales_details (peak period,
+    # sales report, etc.) ran as a full-scan block-nested-loop and could hang.
+    ("sales", "idx_sales_id", ["SALES_ID"]),
     ("sales_details", "idx_sd_cs", ["CS_ID"]),
     ("sales_details", "idx_sd_cs_prod", ["CS_ID","PRODUCT_ID","SALES_ID","SALES_DATE"]),
+    ("sales_details", "idx_sd_sales", ["SALES_ID"]),
     ("product", "idx_product_id", ["PRODUCT_ID"]),
     ("product", "idx_product_cat", ["CATEGORY_ID"]),
     ("cs", "idx_cs_id", ["CS_ID"]),

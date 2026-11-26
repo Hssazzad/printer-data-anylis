@@ -3,544 +3,721 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Customer Product Affinity — see which customers buy printers, toner and supplies, and how much they spend.">
-    <title>Customer Product Affinity — Printer Analytics</title>
+    <meta name="description" content="Customer Affinity — which customers buy which products, how often and how much.">
+    <title>Customer Affinity — Printer Analytics</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Bengali:wght@400;600&display=swap" rel="stylesheet">
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
-        body { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+        :root {
+            --ink: #0f172a; --ink-soft: #475569; --muted: #94a3b8; --paper: #f6f5f1; --surface: #ffffff; --line: #e7e5df; --soft: #faf9f6;
+            --accent: #2f5bea; --accent-soft: #eef2ff; --violet: #6d5ce7; --good: #0f8a5f; --good-soft: #e8f6ef; --warn: #b45309; --warn-soft: #fdf3e3; --bad: #c2413a; --bad-soft: #fdecea;
+            --ease: cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        body { font-family: 'Plus Jakarta Sans', 'Noto Sans Bengali', system-ui, sans-serif; background: var(--paper); color: var(--ink); }
+        .num { font-variant-numeric: tabular-nums; }
+        .eyebrow { font-size: 10.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+        .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; }
+        .panel-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 18px 20px 12px; }
+        .panel-title { font-size: 15px; font-weight: 800; letter-spacing: -.01em; }
+        .panel-sub { font-size: 12px; color: var(--ink-soft); margin-top: 2px; }
+        .btn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; border-radius: 12px; padding: 8px 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); transition: background .2s, transform .15s var(--ease); white-space: nowrap; }
+        .btn:hover { background: #f1f0eb; }
+        .btn:active { transform: scale(.97); }
+        .btn:disabled { opacity: .55; cursor: not-allowed; }
+        .field { font-size: 12.5px; font-weight: 600; border: 1px solid var(--line); border-radius: 12px; padding: 8px 11px; background: var(--surface); color: var(--ink); min-width: 0; }
+        .field:focus, .btn:focus-visible, .chip:focus-visible, .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+        .chip { font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 6px 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-soft); transition: all .2s var(--ease); }
+        .chip[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+        .tabs { display: inline-flex; padding: 3px; border-radius: 12px; background: #f1f0eb; }
+        .tab { font-size: 12.5px; font-weight: 700; padding: 7px 14px; border-radius: 9px; color: var(--ink-soft); transition: all .2s var(--ease); display: inline-flex; align-items: center; gap: 6px; }
+        .tab[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(15,23,42,.12); }
+        .tab .count { font-size: 10.5px; padding: 1px 7px; border-radius: 999px; background: rgba(15,23,42,.07); }
+        .kpi { padding: 16px 18px; }
+        .kpi-value { font-size: clamp(19px, 1.1rem + .5vw, 25px); font-weight: 800; letter-spacing: -.03em; line-height: 1.15; margin-top: 8px; }
+        .table-wrap { overflow-x: auto; }
+        .data-table { width: 100%; border-collapse: collapse; }
+        .data-table th { position: sticky; top: 0; background: var(--soft); font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 10px 16px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+        .data-table th.r, .data-table td.r { text-align: right; }
+        .data-table th button { font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; display: inline-flex; align-items: center; gap: 4px; }
+        .data-table th button[aria-sort] { color: var(--ink); }
+        .data-table td { padding: 11px 16px; border-bottom: 1px solid #f1f0eb; font-size: 13px; vertical-align: middle; }
+        .data-table tbody tr[data-open] { cursor: pointer; transition: background .15s; }
+        .data-table tbody tr[data-open]:hover, .data-table tbody tr[data-open]:focus-visible { background: var(--soft); outline: none; }
+        .share { height: 4px; border-radius: 4px; background: #f1f0eb; margin-top: 6px; overflow: hidden; max-width: 220px; }
+        .share > span { display: block; height: 100%; border-radius: 4px; background: #c9d4fb; }
+        .tag { display: inline-flex; align-items: center; font-size: 10.5px; font-weight: 700; border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+        .tag-repeat { background: var(--good-soft); color: var(--good); }
+        .tag-once { background: #f1f0eb; color: var(--ink-soft); }
+        .skeleton { position: relative; overflow: hidden; background: #ebe9e3; border-radius: 8px; color: transparent !important; }
+        .skeleton::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent); animation: shimmer 1.4s infinite; }
+        @keyframes shimmer { 100% { transform: translateX(100%); } }
+
+        .drawer-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,.35); z-index: 62; opacity: 0; pointer-events: none; transition: opacity .3s var(--ease); }
+        .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+        .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100vw); z-index: 63; background: var(--surface); box-shadow: -30px 0 60px -30px rgba(15,23,42,.45); transform: translateX(100%); transition: transform .38s var(--ease); display: flex; flex-direction: column; }
+        .drawer.open { transform: none; }
+        .stat { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+        .cat-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 8px 0; border-bottom: 1px solid #f1f0eb; font-size: 12.5px; }
+        .cat-bar { grid-column: 1 / -1; height: 6px; border-radius: 6px; background: #f1f0eb; overflow: hidden; }
+        .cat-bar > span { display: block; height: 100%; background: var(--accent); border-radius: 6px; }
+        .list-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid #f1f0eb; }
+        .list-row[data-open] { cursor: pointer; }
+        .list-row[data-open]:hover { background: var(--soft); }
+
         .sidebar-scroll::-webkit-scrollbar { width: 4px; }
-        .sidebar-scroll::-webkit-scrollbar-track { background: transparent; }
         .sidebar-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 4px; }
         .sidebar-nav-item { transition: all 0.15s ease; }
         .sidebar-nav-item:hover { background: rgba(255,255,255,0.08); }
-        .sidebar-nav-item.active { background: rgba(59, 130, 246, 0.25); border-right: 3px solid #3b82f6; }
-        .skeleton { position: relative; overflow: hidden; background: #e2e8f0; border-radius: 0.5rem; }
-        .skeleton::after { content:''; position:absolute; inset:0; transform: translateX(-100%); background: linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.7) 50%, rgba(255,255,255,0) 100%); animation: shimmer 1.4s infinite; }
-        @keyframes shimmer { 100% { transform: translateX(100%); } }
-        @keyframes fadeUp { from { opacity:0; transform: translateY(6px);} to { opacity:1; transform:none;} }
-        .fade-up { animation: fadeUp 0.35s ease both; }
         @media (max-width: 1023px) {
             .sidebar-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 40; display: none; }
             .sidebar-overlay.active { display: block; }
         }
+        @media (max-width: 767px) {
+            .data-table thead { display: none; }
+            .data-table tr { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 16px; border-bottom: 1px solid #f1f0eb; }
+            .data-table td { padding: 0; border: 0; }
+            .data-table td.c-main { grid-column: 1 / -1; }
+            .data-table td.c-hide { display: none; }
+            .data-table td.c-left { grid-column: 1; text-align: left; font-size: 12px; }
+            .data-table td.c-right { grid-column: 2; grid-row: 2; }
+            .data-table td[data-label]::before { content: attr(data-label) ' '; color: var(--muted); font-weight: 600; }
+        }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
     </style>
+    <script src="/static/report_state.js?v=1"></script>
 </head>
-<body class="bg-slate-100 text-slate-800 min-h-screen antialiased">
+<body class="min-h-screen antialiased">
 
     <!-- ===== SIDEBAR ===== -->
-    <aside id="sidebar" class="fixed top-0 left-0 z-50 h-screen w-64 bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white flex flex-col transition-all duration-300 ease-in-out -translate-x-full lg:translate-x-0 shadow-2xl">
+    <aside id="sidebar" class="fixed top-0 left-0 z-50 h-screen w-64 bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white flex flex-col transition-all duration-300 ease-in-out -translate-x-full lg:translate-x-0 shadow-2xl" aria-label="Main navigation">
         <div class="h-16 flex items-center justify-between px-5 border-b border-white/10 shrink-0">
             <div class="flex items-center gap-3 overflow-hidden">
-                <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-500 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/25 shrink-0">
-                    <i data-lucide="printer" class="w-5 h-5"></i>
-                </div>
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-500 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/25 shrink-0"><i data-lucide="printer" class="w-5 h-5"></i></div>
                 <div class="overflow-hidden">
                     <h1 class="font-bold text-sm leading-tight truncate">Printer Analytics</h1>
                     <p class="text-[10px] text-slate-400 truncate">Fleet Ops &amp; Intelligence</p>
                 </div>
             </div>
-            <button onclick="toggleSidebar()" class="lg:hidden text-slate-400 hover:text-white p-1 rounded-lg" aria-label="Close menu">
-                <i data-lucide="x" class="w-5 h-5"></i>
-            </button>
+            <button onclick="toggleSidebar()" class="lg:hidden text-slate-400 hover:text-white p-1 rounded-lg" aria-label="Close menu"><i data-lucide="x" class="w-5 h-5"></i></button>
         </div>
         <nav id="sidebar-nav-container" class="flex-1 overflow-y-auto sidebar-scroll py-4 px-3 space-y-1">
-            <div class="px-3 py-4 text-xs text-slate-500 animate-pulse flex items-center gap-2">
-                <i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i>
-                <span>Loading menus...</span>
-            </div>
+            <div class="px-3 py-4 text-xs text-slate-500 flex items-center gap-2"><i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Loading menus…</span></div>
         </nav>
-        <div class="p-3 border-t border-white/10 shrink-0 space-y-2">
-            <div class="flex items-center justify-between text-[11px] text-slate-400 px-1">
-                <div class="flex items-center gap-1.5">
-                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                    <span>Database Live</span>
-                </div>
-                <span class="text-[10px] text-slate-500 font-mono">v2.1</span>
-            </div>
-            <a href="/logout" class="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-xl bg-white/5 hover:bg-rose-600/80 text-slate-300 hover:text-white transition text-xs font-semibold border border-white/10">
-                <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
-                <span>Sign Out</span>
-            </a>
+        <div class="p-3 border-t border-white/10 shrink-0">
+            <a href="/logout" class="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-xl bg-white/5 hover:bg-rose-600/80 text-slate-300 hover:text-white transition text-xs font-semibold border border-white/10"><i data-lucide="log-out" class="w-3.5 h-3.5"></i><span>Sign Out</span></a>
         </div>
     </aside>
     <div id="sidebar-overlay" class="sidebar-overlay" onclick="toggleSidebar()"></div>
 
     <!-- ===== MAIN ===== -->
     <div id="main-content" class="transition-all duration-300 ease-in-out lg:ml-64 min-h-screen flex flex-col">
-        <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
-            <div class="px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-                <div class="flex items-center gap-3">
-                    <button onclick="toggleSidebar()" class="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 transition flex items-center justify-center" aria-label="Toggle menu">
-                        <i data-lucide="menu" class="w-5 h-5"></i>
-                    </button>
-                    <nav class="hidden sm:flex items-center gap-2 text-xs text-slate-500">
-                        <a href="/menus/dashboard" class="hover:text-blue-600 transition font-medium">Dashboard</a>
-                        <i data-lucide="chevron-right" class="w-3 h-3 text-slate-300"></i>
-                        <span>Product Intelligence</span>
-                        <i data-lucide="chevron-right" class="w-3 h-3 text-slate-300"></i>
-                        <span class="font-semibold text-slate-800">Customer Affinity</span>
+        <header class="sticky top-0 z-30 backdrop-blur bg-[rgba(246,245,241,.85)] border-b border-[var(--line)]">
+            <div class="px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <button onclick="toggleSidebar()" class="btn !p-2" aria-label="Toggle menu"><i data-lucide="menu" class="w-5 h-5"></i></button>
+                    <nav class="hidden sm:flex items-center gap-2 text-xs text-[var(--ink-soft)]" aria-label="Breadcrumb">
+                        <a href="/" class="hover:text-[var(--ink)]">Dashboard</a><i data-lucide="chevron-right" class="w-3 h-3 text-[var(--muted)]"></i>
+                        <span class="font-bold text-[var(--ink)]">Customer Affinity</span>
                     </nav>
                 </div>
-                <div class="flex items-center gap-2.5">
-                    <span id="load-time-badge" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        <i data-lucide="zap" class="w-3.5 h-3.5"></i><span id="load-time-text">Fast load</span>
-                    </span>
-                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                        Module 02 · Live
-                    </span>
-                    <button id="refresh-btn" onclick="loadAllAffinityData(true)" class="p-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 transition text-xs font-semibold flex items-center gap-1.5">
-                        <i id="refresh-icon" data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-                        <span class="hidden sm:inline">Refresh</span>
-                    </button>
+                <div class="flex items-center gap-2">
+                    <span class="hidden sm:inline text-[11.5px] font-semibold text-[var(--ink-soft)]" id="updated-text">Loading…</span>
+                    <button id="refresh-btn" type="button" class="btn" aria-label="Refresh data"><i id="refresh-icon" data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Refresh</span></button>
                 </div>
             </div>
         </header>
 
-        <main class="flex-1 p-4 sm:p-6 lg:p-8 space-y-6 max-w-[1600px] w-full mx-auto">
-            <div id="error-banner" class="hidden bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium rounded-2xl px-4 py-3 flex items-center gap-2"></div>
-
-            <!-- Page Title -->
-            <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4 fade-up">
-                <div class="flex items-center gap-4">
-                    <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100 shrink-0">
-                        <i data-lucide="heart-handshake" class="w-6 h-6"></i>
-                    </div>
+        <main class="flex-1 px-4 sm:px-6 lg:px-8 py-6 space-y-5 max-w-[1480px] w-full mx-auto">
+            <!-- Title + filters -->
+            <section class="space-y-4" aria-labelledby="page-title">
+                <div class="flex flex-wrap items-end justify-between gap-3">
                     <div>
-                        <div class="flex items-center gap-2 flex-wrap">
-                            <span class="text-[11px] font-bold uppercase tracking-wider text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-100">Module 02</span>
-                            <h2 class="text-xl font-extrabold text-slate-900">Customer Product Affinity</h2>
-                        </div>
-                        <p class="text-xs text-slate-500 mt-1">See which customers buy printers, toner and supplies — and how much they spend. Search, inspect a customer, and review their full purchase basket.</p>
+                        <h2 id="page-title" class="text-[26px] font-extrabold tracking-tight">Customer affinity</h2>
+                        <p class="text-[13px] text-[var(--ink-soft)] mt-1">Who buys what, how often and how much — to spot key accounts and what to offer them next.</p>
+                    </div>
+                    <button id="export-btn" type="button" class="btn"><i data-lucide="file-spreadsheet" class="w-4 h-4 text-[var(--good)]"></i>Export Excel</button>
+                </div>
+                <div class="panel p-3 sm:p-4 flex flex-col xl:flex-row xl:items-center gap-3">
+                    <div class="flex flex-wrap gap-2" role="group" aria-label="Date range">
+                        <button type="button" class="chip" data-range="all" aria-pressed="true">All time</button>
+                        <button type="button" class="chip" data-range="12" aria-pressed="false">Last 12 months</button>
+                        <button type="button" class="chip" data-range="6" aria-pressed="false">Last 6 months</button>
+                        <button type="button" class="chip" data-range="3" aria-pressed="false">Last 3 months</button>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 flex-1">
+                        <label class="flex flex-col gap-1"><span class="eyebrow">From</span><input id="f-start" type="date" class="field"></label>
+                        <label class="flex flex-col gap-1"><span class="eyebrow">To</span><input id="f-end" type="date" class="field"></label>
+                        <label class="flex flex-col gap-1"><span class="eyebrow">Category</span><select id="f-category" class="field"><option value="">All categories</option></select></label>
+                        <label class="flex flex-col gap-1"><span class="eyebrow">Product</span><select id="f-product" class="field"><option value="">All products</option></select></label>
                     </div>
                 </div>
-                <a href="#customer-directory" class="text-xs font-semibold text-slate-700 hover:text-white px-4 py-2 bg-slate-100 hover:bg-slate-900 rounded-xl transition whitespace-nowrap">
-                    View All Customers
-                </a>
-            </div>
-
-            <!-- KPI Cards -->
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 fade-up">
-                <div class="bg-white p-5 rounded-2xl border border-slate-200/80 border-l-4 border-l-blue-500 shadow-sm">
-                    <div class="flex items-center justify-between"><p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Active Customers</p><i data-lucide="users" class="w-4 h-4 text-blue-500"></i></div>
-                    <h3 id="kpi-active-clients" class="text-2xl font-extrabold text-slate-900 mt-2">—</h3>
-                    <p class="text-[11px] text-slate-400 mt-1">Customers with at least one purchase</p>
-                </div>
-                <div class="bg-white p-5 rounded-2xl border border-slate-200/80 border-l-4 border-l-emerald-500 shadow-sm">
-                    <div class="flex items-center justify-between"><p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Repeat Buyers</p><i data-lucide="repeat" class="w-4 h-4 text-emerald-500"></i></div>
-                    <h3 id="kpi-repeat-buyers" class="text-2xl font-extrabold text-slate-900 mt-2">—</h3>
-                    <p class="text-[11px] text-emerald-600 font-semibold mt-1" id="kpi-repeat-rate">—</p>
-                </div>
-                <div class="bg-white p-5 rounded-2xl border border-slate-200/80 border-l-4 border-l-violet-500 shadow-sm">
-                    <div class="flex items-center justify-between"><p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Products Sold</p><i data-lucide="package" class="w-4 h-4 text-violet-500"></i></div>
-                    <h3 id="kpi-unique-products" class="text-2xl font-extrabold text-slate-900 mt-2">—</h3>
-                    <p class="text-[11px] text-slate-400 mt-1">Distinct items in the catalog</p>
-                </div>
-                <div class="bg-white p-5 rounded-2xl border border-slate-200/80 border-l-4 border-l-amber-500 shadow-sm">
-                    <div class="flex items-center justify-between"><p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Top Category</p><i data-lucide="trophy" class="w-4 h-4 text-amber-500"></i></div>
-                    <h3 id="kpi-top-category" class="text-base font-extrabold text-slate-900 mt-2 truncate" title="">—</h3>
-                    <p class="text-[11px] text-slate-400 mt-1">Highest-volume category</p>
-                </div>
-            </div>
-
-            <!-- Explorer -->
-            <section id="explorer-section" class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 space-y-5">
-                <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-slate-100">
-                    <div class="max-w-2xl">
-                        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
-                            <i data-lucide="user-check" class="w-5 h-5 text-blue-600"></i>
-                            <span>Customer Basket Explorer</span>
-                        </h3>
-                        <p class="text-xs text-slate-500 mt-1">Pick a customer to see every printer, toner and supply they bought, plus a category-by-category spend breakdown.</p>
-                    </div>
-                    <div class="w-full md:w-96 shrink-0">
-                        <label for="customer-dropdown" class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Select Customer</label>
-                        <div class="flex gap-2">
-                            <select id="customer-dropdown" onchange="onCustomerSelect(this.value)" class="flex-1 min-w-0 text-xs font-semibold px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
-                                <option value="">Loading customers…</option>
-                            </select>
-                            <button onclick="loadCustomerDetail(document.getElementById('customer-dropdown').value)" class="px-3 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition shrink-0">Load</button>
-                        </div>
-                        <p class="text-[10px] text-slate-400 mt-1">Only loads that customer’s basket — no full-table refresh.</p>
-                    </div>
-                </div>
-
-                <div class="bg-slate-50/80 p-4 rounded-xl border border-slate-200/70 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
-                    <div><span class="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Customer</span><div class="font-extrabold text-slate-900 text-sm mt-1 truncate" id="detail-cust-name">—</div><span class="text-slate-500 font-mono text-[11px]" id="detail-cust-id">—</span></div>
-                    <div><span class="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Contact</span><div class="font-medium text-slate-800 mt-1 font-mono truncate" id="detail-cust-phone">—</div><div class="text-slate-500 truncate" id="detail-cust-address">—</div></div>
-                    <div><span class="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Total Spend</span><div class="font-extrabold text-slate-900 text-sm mt-1" id="detail-cust-spent">—</div><span class="text-slate-500" id="detail-cust-units">—</span></div>
-                    <div><span class="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">Distinct Products</span><div class="font-extrabold text-blue-600 text-sm mt-1" id="detail-cust-prods-count">—</div><span class="text-slate-500">Different models purchased</span></div>
-                </div>
-
-                <div>
-                    <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2.5">Category Affinity — Where the Money Went</h4>
-                    <div id="category-shares-container" class="flex flex-col sm:flex-row flex-wrap gap-2">
-                        <span class="text-xs text-slate-400">Select a customer to view the spend breakdown.</span>
-                    </div>
-                </div>
-
-                <div class="border border-slate-200/80 rounded-xl overflow-hidden">
-                    <div class="p-3.5 bg-slate-50 border-b border-slate-200/80 flex items-center justify-between gap-3">
-                        <h4 class="text-xs font-bold text-slate-800 flex items-center gap-2"><i data-lucide="shopping-basket" class="w-4 h-4 text-blue-600"></i> Purchased Products</h4>
-                        <span id="client-prods-badge" class="text-[11px] font-semibold text-slate-500 shrink-0">0 items</span>
-                    </div>
-                    <div class="overflow-x-auto max-h-[420px] overflow-y-auto">
-                        <table class="w-full text-left text-xs">
-                            <thead class="bg-slate-100 text-[11px] uppercase font-semibold text-slate-500 sticky top-0 border-b border-slate-200 z-10">
-                                <tr><th class="px-4 py-3">Product &amp; Category</th><th class="px-4 py-3 text-right">Units</th><th class="px-4 py-3 text-right">Avg Price</th><th class="px-4 py-3 text-right">Total (BDT)</th><th class="px-4 py-3 text-center">Orders</th><th class="px-4 py-3 text-center">Basket Share</th><th class="px-4 py-3 text-right">Last Bought</th></tr>
-                            </thead>
-                            <tbody id="client-products-tbody" class="divide-y divide-slate-100">
-                                <tr><td colspan="7" class="px-4 py-8 text-center text-slate-400">Select a customer above.</td></tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
+                <p id="report-status" class="text-[12px] text-[var(--ink-soft)] px-1" aria-live="polite"></p>
             </section>
 
-            <!-- Directory -->
-            <section id="customer-directory" class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-                <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <!-- KPIs -->
+            <section class="grid grid-cols-2 xl:grid-cols-4 gap-3" aria-label="Key figures">
+                <article class="panel kpi"><p class="eyebrow">Buying customers</p><p id="k-customers" data-skel class="kpi-value num">0,000</p><p class="text-[12px] text-[var(--ink-soft)] mt-1">bought at least once in range</p></article>
+                <article class="panel kpi"><p class="eyebrow">Repeat customers</p><p id="k-repeat" data-skel class="kpi-value num">0,000</p><p id="k-repeat-sub" data-skel class="text-[12px] text-[var(--ink-soft)] mt-1 num">00% came back</p></article>
+                <article class="panel kpi"><p class="eyebrow">Products sold</p><p id="k-products" data-skel class="kpi-value num">000</p><p id="k-products-sub" data-skel class="text-[12px] text-[var(--ink-soft)] mt-1 num">000,000 units</p></article>
+                <article class="panel kpi"><p class="eyebrow">Revenue</p><p id="k-revenue" data-skel class="kpi-value num">৳00.00 Cr</p><p id="k-revenue-sub" data-skel class="text-[12px] text-[var(--ink-soft)] mt-1 num">৳00,000 per customer</p></article>
+            </section>
+
+            <!-- Monthly chart -->
+            <article class="panel" aria-labelledby="trend-title">
+                <div class="panel-head">
+                    <div><h3 id="trend-title" class="panel-title">Revenue and returning customers by month</h3><p class="panel-sub">Bars show revenue. The line counts customers who had bought before.</p></div>
+                </div>
+                <div class="px-4 sm:px-5 pb-5"><div class="h-64 relative" id="trend-wrap"><div class="skeleton absolute inset-0"></div><canvas id="trendChart" role="img" aria-label="Monthly revenue and returning customers"></canvas></div></div>
+            </article>
+
+            <!-- Customers / Products -->
+            <article class="panel overflow-hidden" aria-labelledby="table-title">
+                <div class="panel-head">
                     <div>
-                        <h3 class="font-bold text-slate-900 text-base">Customer Directory</h3>
-                        <p class="text-xs text-slate-500 mt-0.5">Showing <span id="filtered-cust-count" class="font-bold text-blue-600">0</span> of <span id="total-cust-count" class="font-bold text-slate-800">0</span> customers · Ranked by total spend · Click <span class="font-bold text-slate-800">Inspect</span> to open a basket.</p>
+                        <h3 id="table-title" class="panel-title">Who buys what</h3>
+                        <p class="panel-sub">Select a row to see a customer's basket or a product's buyers.</p>
                     </div>
-                    <div class="relative w-full sm:w-80">
-                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none"></i>
-                        <input type="text" id="cust-search" placeholder="Search name, ID, phone or area…" autocomplete="off" class="w-full pl-9 pr-9 py-2 text-xs rounded-xl bg-slate-50 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-slate-800 font-medium">
-                        <button id="search-clear" onclick="document.getElementById('cust-search').value=''; filterCustomerTable('')" class="hidden absolute right-2 top-1.5 p-1 rounded-lg hover:bg-slate-200 text-slate-400" aria-label="Clear search"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+                    <div class="tabs" role="tablist" aria-label="View">
+                        <button type="button" class="tab" role="tab" data-view="customers" aria-selected="true">Customers <span class="count num" id="count-customers">0</span></button>
+                        <button type="button" class="tab" role="tab" data-view="products" aria-selected="false">Products <span class="count num" id="count-products">0</span></button>
                     </div>
                 </div>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left text-xs sm:text-sm text-slate-600">
-                        <thead class="bg-slate-50 uppercase text-[11px] font-semibold text-slate-500 border-b border-slate-200/80 tracking-wider">
-                            <tr><th class="px-5 py-3.5">Customer</th><th class="px-5 py-3.5">Phone</th><th class="px-5 py-3.5 text-center">Orders</th><th class="px-5 py-3.5 text-center">Models</th><th class="px-5 py-3.5 text-right">Units</th><th class="px-5 py-3.5 text-right">Total Spend</th><th class="px-5 py-3.5 text-right">Action</th></tr>
-                        </thead>
-                        <tbody id="customers-tbody" class="divide-y divide-slate-100">
-                            <tr><td colspan="7" class="px-5 py-8"><div class="skeleton h-6 w-full mb-2"></div><div class="skeleton h-6 w-4/5 mb-2"></div><div class="skeleton h-6 w-3/5"></div></td></tr>
-                        </tbody>
+                <div class="px-5 pb-3 grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2">
+                    <label class="relative"><span class="sr-only">Search</span><i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"></i><input id="t-search" type="search" placeholder="Search customers" class="field w-full !pl-9"></label>
+                    <select id="t-segment" class="field" aria-label="Filter rows"></select>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead id="t-head"></thead>
+                        <tbody id="t-body"></tbody>
                     </table>
                 </div>
-                <div class="p-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
-                    <div>Page <span id="cust-page-num" class="font-bold text-slate-800">1</span> of <span id="cust-total-pages" class="font-bold text-slate-800">1</span> · <span id="page-range-label" class="text-slate-400"></span></div>
-                    <div class="flex items-center gap-1.5">
-                        <button type="button" id="btn-cust-prev" onclick="changeCustPage(-1)" class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition">← Previous</button>
-                        <button type="button" id="btn-cust-next" onclick="changeCustPage(1)" class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition">Next →</button>
-                    </div>
+                <div class="flex items-center justify-between gap-3 px-5 py-3 border-t border-[#f1f0eb]">
+                    <p class="text-[12px] text-[var(--ink-soft)] num" id="t-range"></p>
+                    <div class="flex gap-2"><button id="t-prev" type="button" class="btn">Previous</button><button id="t-next" type="button" class="btn">Next</button></div>
                 </div>
-            </section>
+            </article>
         </main>
-
-        <footer class="text-center py-5 text-xs text-slate-400 border-t border-slate-200 bg-white">
-            Printer Analytics Dashboard · <strong>Module 02: Customer Product Affinity</strong>
-        </footer>
+        <footer class="text-center py-5 text-[11.5px] text-[var(--muted)]">Printer Analytics · Customer Affinity</footer>
     </div>
+
+    <!-- Detail drawer -->
+    <div id="drawer-backdrop" class="drawer-backdrop"></div>
+    <aside id="drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="d-name" aria-hidden="true">
+        <div class="flex items-start justify-between gap-3 p-5 border-b border-[var(--line)]">
+            <div class="min-w-0">
+                <p class="eyebrow" id="d-meta">—</p>
+                <h3 id="d-name" class="text-[17px] font-extrabold leading-snug mt-1">—</h3>
+                <p id="d-contact" class="text-[12px] text-[var(--ink-soft)] mt-1"></p>
+            </div>
+            <button id="d-close" type="button" class="btn !p-2" aria-label="Close details"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+        <div class="flex-1 overflow-y-auto p-5 space-y-5" id="d-body"></div>
+    </aside>
 
     <script>
         // ---------- Sidebar ----------
         let isSidebarCollapsed = localStorage.getItem('sidebar_collapsed') === 'true';
+        let isMobileSidebarOpen = false;
         function applySidebarState() {
             const sidebar = document.getElementById('sidebar');
-            const mainContent = document.getElementById('main-content');
+            const main = document.getElementById('main-content');
             const overlay = document.getElementById('sidebar-overlay');
             if (window.innerWidth >= 1024) {
                 overlay.classList.remove('active');
-                if (isSidebarCollapsed) {
-                    sidebar.classList.add('lg:-translate-x-full'); sidebar.classList.remove('lg:translate-x-0');
-                    mainContent.classList.remove('lg:ml-64'); mainContent.classList.add('lg:ml-0');
-                } else {
-                    sidebar.classList.remove('lg:-translate-x-full'); sidebar.classList.add('lg:translate-x-0');
-                    mainContent.classList.add('lg:ml-64'); mainContent.classList.remove('lg:ml-0');
-                }
+                sidebar.classList.toggle('lg:-translate-x-full', isSidebarCollapsed);
+                sidebar.classList.toggle('lg:translate-x-0', !isSidebarCollapsed);
+                main.classList.toggle('lg:ml-0', isSidebarCollapsed);
+                main.classList.toggle('lg:ml-64', !isSidebarCollapsed);
             } else {
-                mainContent.classList.remove('lg:ml-0'); mainContent.classList.add('lg:ml-64');
-                if (isSidebarCollapsed) {
-                    sidebar.classList.remove('translate-x-0'); sidebar.classList.add('-translate-x-full'); overlay.classList.remove('active');
-                } else {
-                    sidebar.classList.add('translate-x-0'); sidebar.classList.remove('-translate-x-full'); overlay.classList.add('active');
-                }
+                main.classList.remove('lg:ml-0'); main.classList.add('lg:ml-64');
+                sidebar.classList.toggle('translate-x-0', isMobileSidebarOpen);
+                sidebar.classList.toggle('-translate-x-full', !isMobileSidebarOpen);
+                overlay.classList.toggle('active', isMobileSidebarOpen);
             }
         }
-        function toggleSidebar() { isSidebarCollapsed = !isSidebarCollapsed; localStorage.setItem('sidebar_collapsed', isSidebarCollapsed); applySidebarState(); }
+        function toggleSidebar() {
+            if (window.innerWidth >= 1024) { isSidebarCollapsed = !isSidebarCollapsed; localStorage.setItem('sidebar_collapsed', isSidebarCollapsed); }
+            else { isMobileSidebarOpen = !isMobileSidebarOpen; }
+            applySidebarState();
+        }
+        window.addEventListener('resize', applySidebarState);
         applySidebarState();
 
         async function loadSidebarMenus() {
-            try {
-                const res = await fetch('/api/menus');
-                const menus = await res.json();
-                renderSidebarNav(menus);
-            } catch (err) { console.error('Failed to load sidebar menus:', err); }
-        }
-        function renderSidebarNav(menus) {
             const container = document.getElementById('sidebar-nav-container');
-            if (!container) return;
-            const sections = {};
-            (menus || []).forEach(m => { const sec = m.section || 'General'; if (!sections[sec]) sections[sec] = []; sections[sec].push(m); });
-            let html = '';
-            const currentPath = window.location.pathname;
-            for (const [secTitle, items] of Object.entries(sections)) {
-                html += `<p class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-3 mt-4 mb-2 first:mt-1">${esc(secTitle)}</p>`;
-                items.forEach((m, idx) => {
-                    const hasSubmenus = m.submenus && m.submenus.length > 0;
-                    const menuId = `menu-tree-${m.id || idx}`;
-                    const isAnyChildActive = hasSubmenus && m.submenus.some(s => s.url === currentPath);
-                    const isDirectActive = !hasSubmenus && currentPath === m.url;
-                    if (hasSubmenus) {
-                        html += `
-                            <div class="menu-treeview-group">
-                                <button type="button" onclick="toggleSubmenu('${menuId}')" class="sidebar-nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium ${isAnyChildActive ? 'text-white bg-white/10' : 'text-slate-300 hover:text-white'} transition group">
-                                    <div class="flex items-center gap-3 overflow-hidden">
-                                        <div class="w-8 h-8 rounded-lg ${isAnyChildActive ? 'bg-blue-600 shadow-sm text-white' : 'bg-slate-800 text-slate-400 group-hover:text-white'} flex items-center justify-center shrink-0">
-                                            <i data-lucide="${esc(m.icon || 'folder')}" class="w-4 h-4"></i>
-                                        </div>
-                                        <div class="overflow-hidden text-left"><span class="block truncate ${isAnyChildActive ? 'font-bold text-white' : 'font-medium'} text-xs">${esc(m.title)}</span></div>
-                                    </div>
-                                    <i id="${menuId}-arrow" data-lucide="chevron-right" class="w-4 h-4 text-slate-400 transition-transform duration-200 shrink-0 ${isAnyChildActive ? 'rotate-90 text-blue-400' : ''}"></i>
-                                </button>
-                                <div id="${menuId}-submenu" class="space-y-1 pl-4 pr-1 mt-1 border-l-2 border-slate-800 ml-4 ${isAnyChildActive ? '' : 'hidden'}">
-                                    ${m.submenus.map(sub => {
-                                        const isSubActive = currentPath === sub.url;
-                                        const subActiveStyle = isSubActive ? 'bg-blue-600 text-white font-bold shadow-xs' : 'text-slate-400 hover:text-white hover:bg-white/5';
-                                        return `<a href="${esc(sub.url)}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition ${subActiveStyle}"><i data-lucide="${esc(sub.icon || 'circle')}" class="w-2.5 h-2.5 ${isSubActive ? 'text-white fill-white' : 'text-slate-400'} shrink-0"></i><span class="truncate">${esc(sub.title)}</span></a>`;
-                                    }).join('')}
-                                </div>
-                            </div>`;
-                    } else {
-                        const activeClass = isDirectActive ? 'active bg-blue-600/25 border-r-3 border-blue-500 text-white font-bold' : 'text-slate-400 hover:text-white';
-                        html += `<a href="${esc(m.url)}" class="sidebar-nav-item ${activeClass} flex items-center px-3 py-2.5 rounded-lg text-sm font-medium"><div class="flex items-center gap-3 overflow-hidden"><div class="w-8 h-8 rounded-lg bg-slate-800 text-slate-400 flex items-center justify-center shrink-0"><i data-lucide="${esc(m.icon || 'circle')}" class="w-4 h-4"></i></div><span class="block truncate text-xs">${esc(m.title)}</span></div></a>`;
-                    }
-                });
+            try {
+                const menus = await (await fetch('/api/menus')).json();
+                if (!menus || !menus.length) { container.innerHTML = '<p class="p-4 text-xs text-slate-500 text-center">No menus found</p>'; return; }
+                const path = window.location.pathname;
+                const sections = {};
+                menus.forEach(m => { (sections[m.section || 'General'] ||= []).push(m); });
+                let html = '';
+                for (const [title, items] of Object.entries(sections)) {
+                    html += `<p class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-3 mt-4 mb-2 first:mt-1">${esc(title)}</p>`;
+                    items.forEach((m, idx) => {
+                        const subs = m.submenus || [];
+                        if (subs.length) {
+                            const open = subs.some(s => s.url === path);
+                            const id = `menu-${m.id || idx}`;
+                            html += `<div><button type="button" data-menu-toggle="${id}" aria-expanded="${open}" class="sidebar-nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-lg ${open ? 'text-white bg-white/10' : 'text-slate-300 hover:text-white'}">
+                                <span class="flex items-center gap-3 overflow-hidden"><span class="w-8 h-8 rounded-lg ${open ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400'} flex items-center justify-center shrink-0"><i data-lucide="${esc(m.icon || 'folder')}" class="w-4 h-4"></i></span><span class="truncate text-xs ${open ? 'font-bold' : 'font-medium'}">${esc(m.title)}</span></span>
+                                <i id="${id}-arrow" data-lucide="chevron-right" class="w-4 h-4 text-slate-400 transition-transform ${open ? 'rotate-90' : ''}"></i></button>
+                                <div id="${id}-submenu" class="space-y-1 pl-4 pr-1 mt-1 border-l-2 border-slate-800 ml-4 ${open ? '' : 'hidden'}">${subs.map(s => {
+                                    const active = s.url === path;
+                                    return `<a href="${esc(s.url)}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition ${active ? 'bg-blue-600 text-white font-bold' : 'text-slate-400 hover:text-white hover:bg-white/5'}"><i data-lucide="${esc(s.icon || 'circle')}" class="w-2.5 h-2.5 shrink-0"></i><span class="truncate">${esc(s.title)}</span></a>`;
+                                }).join('')}</div></div>`;
+                        } else {
+                            const active = path === m.url;
+                            html += `<a href="${esc(m.url)}" class="sidebar-nav-item flex items-center gap-3 px-3 py-2.5 rounded-lg ${active ? 'text-white font-bold bg-white/10' : 'text-slate-400 hover:text-white'}"><span class="w-8 h-8 rounded-lg ${active ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400'} flex items-center justify-center shrink-0"><i data-lucide="${esc(m.icon || 'circle')}" class="w-4 h-4"></i></span><span class="truncate text-xs">${esc(m.title)}</span></a>`;
+                        }
+                    });
+                }
+                container.innerHTML = html;
+                refreshIcons();
+            } catch (err) {
+                container.innerHTML = '<p class="px-3 py-4 text-xs text-slate-400">Menus could not be loaded.</p>';
             }
-            container.innerHTML = html;
-            lucide.createIcons();
         }
-        function toggleSubmenu(menuId) {
-            const submenu = document.getElementById(`${menuId}-submenu`);
-            const arrow = document.getElementById(`${menuId}-arrow`);
-            if (!submenu) return;
-            if (!submenu.classList.contains('hidden')) { submenu.classList.add('hidden'); if (arrow) arrow.classList.remove('rotate-90','text-blue-400'); }
-            else { submenu.classList.remove('hidden'); if (arrow) arrow.classList.add('rotate-90','text-blue-400'); }
+        document.getElementById('sidebar-nav-container').addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-menu-toggle]');
+            if (!btn) return;
+            const id = btn.dataset.menuToggle;
+            const open = document.getElementById(`${id}-submenu`).classList.toggle('hidden') === false;
+            btn.setAttribute('aria-expanded', String(open));
+            document.getElementById(`${id}-arrow`)?.classList.toggle('rotate-90', open);
+        });
+
+        // ---------- Helpers ----------
+        const PAGE_SIZE = 15;
+        const DRAWER_ITEMS = 12;
+        const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const VIEWS = {
+            customers: {
+                placeholder: 'Search customers by name or ID',
+                segments: [['', 'All customers'], ['repeat', 'Bought more than once'], ['once', 'Bought only once'], ['quiet', 'No purchase in 90+ days']],
+                columns: [
+                    { label: 'Customer' },
+                    { label: 'Spending', sort: 'spending', r: true },
+                    { label: 'Orders', sort: 'purchase_frequency', r: true },
+                    { label: 'Products', sort: 'products', r: true },
+                    { label: 'Units', sort: 'quantity', r: true },
+                    { label: 'Last purchase', sort: 'last_purchase_date', r: true }
+                ]
+            },
+            products: {
+                placeholder: 'Search products by name, ID or category',
+                segments: [['', 'All products'], ['wide', 'Bought by 10+ customers'], ['narrow', 'Bought by 1–2 customers']],
+                columns: [
+                    { label: 'Product' },
+                    { label: 'Spending', sort: 'spending', r: true },
+                    { label: 'Customers', sort: 'customers', r: true },
+                    { label: 'Orders', sort: 'purchase_frequency', r: true },
+                    { label: 'Units', sort: 'quantity', r: true },
+                    { label: 'Last purchase', sort: 'last_purchase_date', r: true }
+                ]
+            }
+        };
+        const state = { report: null, view: 'customers', sortKey: 'spending', sortDesc: true, page: 1, rows: [], appliedQuery: null, seq: 0 };
+        let trendChart = null, lastFocus = null;
+
+        function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+        function refreshIcons() { if (window.lucide) lucide.createIcons(); }
+        const fmtInt = n => Math.round(Number(n) || 0).toLocaleString('en-US');
+        function formatBDT(amount) {
+            const a = Number(amount) || 0;
+            if (Math.abs(a) >= 10000000) return '৳' + (a / 10000000).toFixed(2) + ' Cr';
+            if (Math.abs(a) >= 100000) return '৳' + (a / 100000).toFixed(2) + ' Lakh';
+            return '৳' + Math.round(a).toLocaleString('en-US');
+        }
+        function periodLabel(p) { const m = /^(\d{4})-(\d{2})$/.exec(p || ''); return m ? `${MONTHS[Number(m[2]) - 1]} ${m[1].slice(2)}` : (p || '—'); }
+        function dateLabel(iso) {
+            const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+            return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : '—';
+        }
+        function daysSince(iso) {
+            const t = Date.parse(iso || '');
+            return Number.isFinite(t) ? Math.floor((Date.now() - t) / 86400000) : null;
+        }
+        function setText(id, text) { const el = document.getElementById(id); if (el) el.textContent = text; }
+        function setSkeleton(on) { document.querySelectorAll('[data-skel]').forEach(el => el.classList.toggle('skeleton', on)); }
+        const emptyHTML = msg => `<p class="px-5 py-8 text-center text-[12.5px] text-[var(--muted)]">${esc(msg)}</p>`;
+        const isoDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        function pressOne(selector, attr, value) { document.querySelectorAll(selector).forEach(b => b.setAttribute('aria-pressed', String(b.dataset[attr] === value))); }
+
+        // ---------- Loading ----------
+        async function loadFilterOptions() {
+            try {
+                const [products, categories] = await Promise.all([
+                    fetch('/api/products-list').then(r => r.ok ? r.json() : []),
+                    fetch('/api/categories').then(r => r.ok ? r.json() : [])
+                ]);
+                document.getElementById('f-category').innerHTML = '<option value="">All categories</option>' + categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+                const sorted = products.slice().sort((a, b) => String(a.name).trim().localeCompare(String(b.name).trim()));
+                document.getElementById('f-product').innerHTML = '<option value="">All products</option>' + sorted.map(p => `<option value="${esc(p.id)}">${esc(String(p.name).trim())}</option>`).join('');
+            } catch (err) { /* filters stay at "All"; the report still loads */ }
         }
 
-        // ---------- Affinity data ----------
-        let allCustomersData = [];
-        let filteredCustomers = [];
-        let currentCustPage = 1;
-        const custPageSize = 30;
-        const detailCache = new Map();
-        let detailAbort = null;
-        let searchTimer = null;
-
-        function esc(s) { return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
-        function formatBDT(amount) { return '৳' + Math.round(amount || 0).toLocaleString('en-US'); }
-        function showError(msg) {
-            const b = document.getElementById('error-banner');
-            b.innerHTML = `<i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i><span>${esc(msg)}</span>`;
-            b.classList.remove('hidden'); lucide.createIcons();
+        function reportQuery() {
+            const params = new URLSearchParams();
+            [['start_date', 'f-start'], ['end_date', 'f-end'], ['category_id', 'f-category'], ['product_id', 'f-product']].forEach(([key, id]) => {
+                const v = document.getElementById(id).value;
+                if (v) params.set(key, v);
+            });
+            return params.toString();
         }
-        function hideError() { document.getElementById('error-banner').classList.add('hidden'); }
 
-        async function loadAllAffinityData(force = false) {
-            hideError();
-            const btn = document.getElementById('refresh-btn');
+        async function loadReport() {
+            const seq = ++state.seq;
+            const query = reportQuery();
+            const status = document.getElementById('report-status');
             const icon = document.getElementById('refresh-icon');
-            if (icon) icon.classList.add('animate-spin');
-            if (btn) btn.disabled = true;
-            const t0 = performance.now();
+            icon?.classList.add('animate-spin');
+            setSkeleton(true);
+            status.textContent = 'Loading purchases for these filters…';
+            if (!state.report) document.getElementById('t-body').innerHTML = `<tr><td colspan="6"><div class="skeleton h-4 w-full my-2"></div><div class="skeleton h-4 w-3/4 my-2"></div><div class="skeleton h-4 w-2/3 my-2"></div></td></tr>`;
             try {
-                // ONE fast request instead of 3+ heavy ones
-                const res = await fetch('/api/customer-affinity/bootstrap?limit=1000');
-                if (!res.ok) throw new Error('Server returned ' + res.status);
-                const boot = await res.json();
-                const overview = boot.overview || {};
-                const dropdown = boot.dropdown || [];
-                const customers = boot.customers || [];
-
-                document.getElementById('kpi-active-clients').innerText = (overview.total_active_customers || 0).toLocaleString('en-US');
-                document.getElementById('kpi-repeat-buyers').innerText = (overview.repeat_buyers || 0).toLocaleString('en-US');
-                document.getElementById('kpi-repeat-rate').innerText = `${overview.repeat_buyer_rate || 0}% repeat purchase rate`;
-                document.getElementById('kpi-unique-products').innerText = (overview.total_purchased_products || 0).toLocaleString('en-US');
-                const topCat = document.getElementById('kpi-top-category');
-                topCat.innerText = overview.top_category || '—';
-                topCat.title = overview.top_category || '';
-
-                const sel = document.getElementById('customer-dropdown');
-                if (sel) {
-                    sel.innerHTML = `<option value="">Select a customer…</option>` + dropdown.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
-                }
-
-                allCustomersData = customers;
-                filteredCustomers = allCustomersData;
-                document.getElementById('total-cust-count').innerText = allCustomersData.length;
-                currentCustPage = 1;
-                renderCustomersPage();
-
-                const ms = Math.round(performance.now() - t0);
-                document.getElementById('load-time-text').textContent = `Loaded in ${(ms/1000).toFixed(1)}s`;
-
-                if (dropdown.length > 0) {
-                    sel.value = dropdown[0].id;
-                    await loadCustomerDetail(dropdown[0].id);
-                }
-                lucide.createIcons();
+                const res = await fetch('/api/customer-affinity/report' + (query ? '?' + query : ''));
+                if (res.status === 401) { window.location.href = '/login'; return; }
+                const report = await res.json().catch(() => ({}));
+                if (seq !== state.seq) return;
+                if (!res.ok) throw new Error(report.message || 'The report could not be loaded.');
+                state.report = report;
+                state.appliedQuery = query;
+                renderKpis(report.summary || {});
+                renderTrend(report.monthly || []);
+                setText('count-customers', fmtInt((report.customer_view || []).length));
+                setText('count-products', fmtInt((report.product_view || []).length));
+                applyTable(true);
+                status.textContent = report.summary?.sales_lines ? `${fmtInt(report.summary.sales_lines)} sales lines match these filters.` : 'No purchases match these filters.';
+                setText('updated-text', 'Updated ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }));
             } catch (err) {
-                console.error('Failed to load customer affinity data:', err);
-                showError('Could not load customer data. Check the database connection, then try Refresh.');
+                if (seq !== state.seq) return;
+                setSkeleton(false);
+                setText('updated-text', 'Not updated');
+                status.textContent = ReportUI.message(err, 'The report could not be loaded.') + ' ';
+                status.appendChild(ReportUI.retryButton(loadReport));
+                if (!state.report) document.getElementById('t-body').innerHTML = `<tr><td colspan="6">${emptyHTML('Not loaded.')}</td></tr>`;
             } finally {
-                if (icon) icon.classList.remove('animate-spin');
-                if (btn) btn.disabled = false;
+                if (seq === state.seq) icon?.classList.remove('animate-spin');
             }
         }
 
-        async function onCustomerSelect(customerId) { if (!customerId) return; await loadCustomerDetail(customerId); }
-
-        async function loadCustomerDetail(customerId) {
-            if (!customerId) return;
-            if (detailAbort) detailAbort.abort();
-            detailAbort = new AbortController();
-            if (detailCache.has(customerId)) { renderCustomerDetail(detailCache.get(customerId)); return; }
-            const tbody = document.getElementById('client-products-tbody');
-            tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-8"><div class="skeleton h-5 w-full mb-2"></div><div class="skeleton h-5 w-4/5 mb-2"></div><div class="skeleton h-5 w-3/5"></div></td></tr>';
-            document.getElementById('category-shares-container').innerHTML = '<div class="skeleton h-8 w-56"></div>';
-            try {
-                const res = await fetch(`/api/customer-affinity/customer/${encodeURIComponent(customerId)}`, { signal: detailAbort.signal });
-                if (!res.ok) throw new Error('Server returned ' + res.status);
-                const data = await res.json();
-                if (!data || !data.customer) return;
-                detailCache.set(customerId, data);
-                renderCustomerDetail(data);
-            } catch (err) {
-                if (err.name === 'AbortError') return;
-                console.error('Failed to load customer breakdown:', err);
-                tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-6 text-center text-rose-500 font-medium">Failed to load basket. Please try again.</td></tr>';
-            }
+        // ---------- Rendering ----------
+        function renderKpis(s) {
+            const customers = Number(s.customers) || 0;
+            const repeat = Number(s.repeat_customers) || 0;
+            setText('k-customers', fmtInt(customers));
+            setText('k-repeat', fmtInt(repeat));
+            setText('k-repeat-sub', customers ? `${Math.round(repeat / customers * 100)}% bought more than once` : 'No customers in range');
+            setText('k-products', fmtInt(s.products));
+            setText('k-products-sub', `${fmtInt(s.quantity)} units`);
+            setText('k-revenue', formatBDT(s.spending));
+            setText('k-revenue-sub', customers ? `${formatBDT((Number(s.spending) || 0) / customers)} per customer` : '—');
+            setSkeleton(false);
         }
 
-        function renderCustomerDetail(data) {
-            const c = data.customer;
-            document.getElementById('detail-cust-name').innerText = c.name || '—';
-            document.getElementById('detail-cust-id').innerText = c.id || '—';
-            document.getElementById('detail-cust-phone').innerText = c.mobile || 'No phone on record';
-            document.getElementById('detail-cust-address').innerText = c.address || 'Walk-in / store customer';
-            document.getElementById('detail-cust-spent').innerText = formatBDT(c.total_spent);
-            document.getElementById('detail-cust-units').innerText = `${(c.total_units || 0).toLocaleString('en-US')} units bought`;
-            document.getElementById('detail-cust-prods-count').innerText = `${c.products_count || 0} models`;
-            document.getElementById('client-prods-badge').innerText = `${c.products_count || 0} distinct items`;
-
-            const sharesContainer = document.getElementById('category-shares-container');
-            if (data.category_affinity && data.category_affinity.length > 0) {
-                const max = Math.max(...data.category_affinity.map(x => x.pct || 0), 1);
-                sharesContainer.innerHTML = data.category_affinity.map(cat => `
-                    <div class="flex-1 min-w-[180px] inline-flex flex-col gap-1 px-3 py-2.5 rounded-xl bg-white border border-slate-200 shadow-sm">
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="font-bold text-slate-800 text-xs truncate">${esc(cat.category)}</span>
-                            <span class="text-blue-600 font-extrabold text-xs shrink-0">${cat.pct}%</span>
-                        </div>
-                        <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden"><div class="h-full bg-blue-500 rounded-full" style="width:${Math.min(100, (cat.pct / max) * 100)}%"></div></div>
-                        <span class="text-slate-400 font-mono text-[11px]">${formatBDT(cat.amount)}</span>
-                    </div>
-                `).join('');
-            } else {
-                sharesContainer.innerHTML = '<span class="text-xs text-slate-400">No category breakdown available for this customer.</span>';
-            }
-
-            const tbody = document.getElementById('client-products-tbody');
-            if (!data.products || !data.products.length) {
-                tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-6 text-center text-slate-400">No items found for this customer.</td></tr>';
-                lucide.createIcons(); return;
-            }
-            tbody.innerHTML = data.products.map(p => `
-                <tr class="hover:bg-slate-50 transition">
-                    <td class="px-4 py-3">
-                        <div class="font-bold text-slate-900">${esc(p.product_name)}</div>
-                        <div class="text-[11px] text-slate-400 flex items-center gap-1.5 mt-0.5"><span class="font-mono text-blue-600">${esc(p.product_id)}</span><span>·</span><span>${esc(p.category_name)}</span></div>
-                    </td>
-                    <td class="px-4 py-3 text-right font-extrabold text-slate-800">${(p.qty_bought || 0).toLocaleString('en-US')}</td>
-                    <td class="px-4 py-3 text-right font-mono text-slate-600">${formatBDT(p.avg_unit_price)}</td>
-                    <td class="px-4 py-3 text-right font-extrabold text-slate-900">${formatBDT(p.total_spent)}</td>
-                    <td class="px-4 py-3 text-center"><span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold ${p.purchase_frequency >= 3 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-600'}">${p.purchase_frequency} orders</span></td>
-                    <td class="px-4 py-3 text-center"><span class="font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded text-xs">${p.basket_share_pct}%</span></td>
-                    <td class="px-4 py-3 text-right text-slate-500 font-medium whitespace-nowrap">${esc(p.last_bought_formatted)}</td>
-                </tr>
-            `).join('');
-            lucide.createIcons();
-        }
-
-        function filterCustomerTable(query) {
-            const q = (query || '').toLowerCase().trim();
-            document.getElementById('search-clear').classList.toggle('hidden', !q);
-            if (!q) filteredCustomers = allCustomersData;
-            else filteredCustomers = allCustomersData.filter(c =>
-                (c.customer_name || '').toLowerCase().includes(q) ||
-                (c.customer_id || '').toLowerCase().includes(q) ||
-                (c.phone || '').toLowerCase().includes(q) ||
-                (c.address || '').toLowerCase().includes(q)
-            );
-            currentCustPage = 1;
-            renderCustomersPage();
-        }
-
-        function changeCustPage(dir) {
-            const totalPages = Math.ceil(filteredCustomers.length / custPageSize) || 1;
-            const target = currentCustPage + dir;
-            if (target >= 1 && target <= totalPages) { currentCustPage = target; renderCustomersPage(); }
-        }
-
-        function renderCustomersPage() {
-            const tbody = document.getElementById('customers-tbody');
-            if (!tbody) return;
-            const total = filteredCustomers.length;
-            document.getElementById('filtered-cust-count').innerText = total;
-            const totalPages = Math.ceil(total / custPageSize) || 1;
-            if (currentCustPage > totalPages) currentCustPage = totalPages;
-            document.getElementById('cust-page-num').innerText = currentCustPage;
-            document.getElementById('cust-total-pages').innerText = totalPages;
-            document.getElementById('btn-cust-prev').disabled = currentCustPage <= 1;
-            document.getElementById('btn-cust-next').disabled = currentCustPage >= totalPages;
-            if (!total) {
-                tbody.innerHTML = '<tr><td colspan="7" class="px-5 py-8 text-center text-slate-400">No matching customers found.</td></tr>';
-                document.getElementById('page-range-label').innerText = '';
+        function renderTrend(monthly) {
+            const wrap = document.getElementById('trend-wrap');
+            wrap.querySelector('.skeleton')?.remove();
+            const canvas = document.getElementById('trendChart');
+            wrap.querySelector('.trend-empty')?.remove();
+            if (!monthly.length) {
+                if (trendChart) { trendChart.destroy(); trendChart = null; }
+                canvas.style.display = 'none';
+                wrap.insertAdjacentHTML('beforeend', `<div class="trend-empty absolute inset-0 grid place-items-center">${emptyHTML('No purchases for these filters.')}</div>`);
                 return;
             }
-            const startIdx = (currentCustPage - 1) * custPageSize;
-            const items = filteredCustomers.slice(startIdx, startIdx + custPageSize);
-            document.getElementById('page-range-label').innerText = `${startIdx + 1}–${Math.min(startIdx + custPageSize, total)} of ${total}`;
-            tbody.innerHTML = items.map(c => `
-                <tr class="hover:bg-slate-50 transition">
-                    <td class="px-5 py-3.5">
-                        <div class="font-bold text-slate-900">${esc(c.customer_name)}</div>
-                        <div class="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5"><span class="font-mono text-blue-600 font-semibold">${esc(c.customer_id)}</span><span>·</span><span class="truncate max-w-[220px]">${esc(c.address || '-')}</span></div>
-                    </td>
-                    <td class="px-5 py-3.5 font-mono text-slate-700 text-xs whitespace-nowrap">${esc(c.phone || '-')}</td>
-                    <td class="px-5 py-3.5 text-center"><span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-200">${c.total_orders} orders</span></td>
-                    <td class="px-5 py-3.5 text-center font-bold text-slate-700">${c.unique_products_bought} models</td>
-                    <td class="px-5 py-3.5 text-right font-extrabold text-slate-800">${(c.total_units_bought || 0).toLocaleString('en-US')}</td>
-                    <td class="px-5 py-3.5 text-right font-extrabold text-slate-900">${formatBDT(c.total_spent)}</td>
-                    <td class="px-5 py-3.5 text-right"><button onclick="inspectClient('${esc(c.customer_id)}')" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold transition inline-flex items-center gap-1"><i data-lucide="eye" class="w-3.5 h-3.5"></i>Inspect</button></td>
-                </tr>
-            `).join('');
-            lucide.createIcons();
+            canvas.style.display = '';
+            if (typeof Chart === 'undefined') return;
+            Chart.defaults.font.family = "'Plus Jakarta Sans', system-ui, sans-serif";
+            Chart.defaults.color = '#64748b';
+            if (trendChart) trendChart.destroy();
+            trendChart = new Chart(canvas.getContext('2d'), {
+                type: 'bar',
+                data: {
+                    labels: monthly.map(m => periodLabel(m.period)),
+                    datasets: [
+                        { label: 'Revenue', data: monthly.map(m => Number(m.spending) || 0), backgroundColor: '#c9d4fb', hoverBackgroundColor: '#2f5bea', borderRadius: 6, maxBarThickness: 40, yAxisID: 'y', order: 2 },
+                        { label: 'Returning customers', data: monthly.map(m => Number(m.repeat_purchases) || 0), type: 'line', borderColor: '#0f8a5f', backgroundColor: '#0f8a5f', borderWidth: 2, tension: .35, pointRadius: 3, yAxisID: 'y1', order: 1 }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        y: { beginAtZero: true, grid: { color: '#efede8' }, border: { display: false }, ticks: { callback: v => formatBDT(v) } },
+                        y1: { beginAtZero: true, position: 'right', grid: { display: false }, border: { display: false } },
+                        x: { grid: { display: false }, border: { display: false }, ticks: { font: { weight: '600' } } }
+                    },
+                    plugins: {
+                        legend: { position: 'top', align: 'end', labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true } },
+                        tooltip: { backgroundColor: '#0f172a', padding: 10, cornerRadius: 10, callbacks: { label: ctx => ctx.datasetIndex === 0 ? ` Revenue: ${formatBDT(ctx.parsed.y)}` : ` Returning customers: ${fmtInt(ctx.parsed.y)}` } }
+                    }
+                }
+            });
         }
 
-        function inspectClient(customerId) {
-            const sel = document.getElementById('customer-dropdown');
-            if (sel) sel.value = customerId;
-            loadCustomerDetail(customerId);
-            document.getElementById('explorer-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        // ---------- Table ----------
+        function setView(view) {
+            state.view = view;
+            state.sortKey = 'spending';
+            state.sortDesc = true;
+            document.querySelectorAll('[data-view]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.view === view)));
+            const cfg = VIEWS[view];
+            const search = document.getElementById('t-search');
+            search.value = '';
+            search.placeholder = cfg.placeholder;
+            document.getElementById('t-segment').innerHTML = cfg.segments.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('');
+            applyTable(true);
         }
 
-        document.getElementById('cust-search').addEventListener('input', (e) => {
-            clearTimeout(searchTimer);
-            searchTimer = setTimeout(() => filterCustomerTable(e.target.value), 120);
+        function renderHead() {
+            const cfg = VIEWS[state.view];
+            document.getElementById('t-head').innerHTML = '<tr>' + cfg.columns.map(c => {
+                if (!c.sort) return `<th>${esc(c.label)}</th>`;
+                const active = state.sortKey === c.sort;
+                return `<th class="${c.r ? 'r' : ''}"><button type="button" data-sort="${c.sort}" ${active ? `aria-sort="${state.sortDesc ? 'descending' : 'ascending'}"` : ''}>${esc(c.label)} <span aria-hidden="true">${active ? (state.sortDesc ? '↓' : '↑') : ''}</span></button></th>`;
+            }).join('') + '</tr>';
+        }
+
+        function applyTable(resetPage) {
+            const report = state.report || {};
+            const source = state.view === 'customers' ? (report.customer_view || []) : (report.product_view || []);
+            const q = document.getElementById('t-search').value.trim().toLowerCase();
+            const seg = document.getElementById('t-segment').value;
+            const rows = source.filter(r => {
+                if (q) {
+                    const hay = state.view === 'customers' ? `${r.customer_name} ${r.customer_id}` : `${r.product_name} ${r.product_id} ${r.category_name}`;
+                    if (!hay.toLowerCase().includes(q)) return false;
+                }
+                if (seg === 'repeat' && !(r.purchase_frequency > 1)) return false;
+                if (seg === 'once' && r.purchase_frequency !== 1) return false;
+                if (seg === 'quiet') { const d = daysSince(r.last_purchase_date); if (d === null || d < 90) return false; }
+                if (seg === 'wide' && !(r.customers >= 10)) return false;
+                if (seg === 'narrow' && !(r.customers <= 2)) return false;
+                return true;
+            });
+            const key = state.sortKey;
+            const val = r => key === 'last_purchase_date' ? (Date.parse(r[key] || '') || 0) : (Number(r[key]) || 0);
+            rows.sort((a, b) => state.sortDesc ? val(b) - val(a) : val(a) - val(b));
+            state.rows = rows;
+            if (resetPage) state.page = 1;
+            renderHead();
+            renderBody();
+        }
+
+        function renderBody() {
+            const tbody = document.getElementById('t-body');
+            const total = state.rows.length;
+            const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+            state.page = Math.min(Math.max(1, state.page), pages);
+            document.getElementById('t-prev').disabled = state.page <= 1;
+            document.getElementById('t-next').disabled = state.page >= pages;
+            if (!total) {
+                tbody.innerHTML = `<tr><td colspan="6">${emptyHTML(state.report ? 'Nothing matches. Try clearing the search or filters.' : 'Not loaded.')}</td></tr>`;
+                setText('t-range', '');
+                return;
+            }
+            const start = (state.page - 1) * PAGE_SIZE;
+            setText('t-range', `${fmtInt(start + 1)}–${fmtInt(Math.min(start + PAGE_SIZE, total))} of ${fmtInt(total)}`);
+            const top = Math.max(...state.rows.map(r => Number(r.spending) || 0)) || 1;
+            const slice = state.rows.slice(start, start + PAGE_SIZE);
+            tbody.innerHTML = state.view === 'customers' ? slice.map(r => customerRow(r, top)).join('') : slice.map(r => productRow(r, top)).join('');
+        }
+
+        function customerRow(r, top) {
+            const id = r.customer_id || '';
+            const repeat = r.purchase_frequency > 1;
+            const quiet = daysSince(r.last_purchase_date);
+            return `<tr ${id ? `data-open="customer" data-id="${esc(id)}" tabindex="0"` : ''}>
+                <td class="c-main"><p class="font-bold leading-snug">${esc(r.customer_name || 'Walk-in customer')}</p>
+                    <p class="text-[11px] text-[var(--muted)] flex items-center gap-2"><span class="font-mono">${esc(id || 'No customer ID')}</span><span class="tag ${repeat ? 'tag-repeat' : 'tag-once'}">${repeat ? 'Repeat' : 'Once'}</span></p>
+                    <div class="share"><span style="width:${Math.max(2, (Number(r.spending) || 0) / top * 100)}%"></span></div></td>
+                <td class="c-left r num font-extrabold whitespace-nowrap" data-label="Spent">${formatBDT(r.spending)}</td>
+                <td class="c-hide r num">${fmtInt(r.purchase_frequency)}</td>
+                <td class="c-hide r num">${fmtInt(r.products)}</td>
+                <td class="c-hide r num text-[var(--ink-soft)]">${fmtInt(r.quantity)}</td>
+                <td class="c-right r num whitespace-nowrap ${quiet !== null && quiet >= 90 ? 'text-[var(--warn)] font-bold' : 'text-[var(--ink-soft)]'}">${esc(dateLabel(r.last_purchase_date))}</td></tr>`;
+        }
+
+        function productRow(r, top) {
+            return `<tr data-open="product" data-id="${esc(r.product_id)}" tabindex="0">
+                <td class="c-main"><p class="font-bold leading-snug">${esc(String(r.product_name || '').trim())}</p>
+                    <p class="text-[11px] text-[var(--muted)]"><span class="font-mono">${esc(r.product_id)}</span> · ${esc(r.category_name)}</p>
+                    <div class="share"><span style="width:${Math.max(2, (Number(r.spending) || 0) / top * 100)}%;background:#d9d2ff"></span></div></td>
+                <td class="c-left r num font-extrabold whitespace-nowrap" data-label="Sold">${formatBDT(r.spending)}</td>
+                <td class="c-right r num font-bold whitespace-nowrap">${fmtInt(r.customers)} <span class="text-[11px] font-semibold text-[var(--muted)]">buyers</span></td>
+                <td class="c-hide r num">${fmtInt(r.purchase_frequency)}</td>
+                <td class="c-hide r num text-[var(--ink-soft)]">${fmtInt(r.quantity)}</td>
+                <td class="c-hide r num text-[var(--ink-soft)] whitespace-nowrap">${esc(dateLabel(r.last_purchase_date))}</td></tr>`;
+        }
+
+        // ---------- Drawer ----------
+        const cache = new Map();
+        let detailAbort = null;
+
+        function openDrawer(kind, id) {
+            if (!id) return;
+            if (!document.getElementById('drawer').classList.contains('open')) lastFocus = document.activeElement;
+            setText('d-meta', kind === 'customer' ? 'Customer' : 'Product');
+            setText('d-name', 'Loading…');
+            setText('d-contact', '');
+            document.getElementById('d-body').innerHTML = `<div class="grid grid-cols-3 gap-3">${Array.from({ length: 3 }, () => '<div class="stat"><div class="skeleton h-3 w-1/2 mb-2"></div><div class="skeleton h-5 w-3/4"></div></div>').join('')}</div>${Array.from({ length: 5 }, () => '<div class="skeleton h-9 w-full"></div>').join('')}`;
+            const drawer = document.getElementById('drawer');
+            drawer.classList.add('open');
+            drawer.setAttribute('aria-hidden', 'false');
+            document.getElementById('drawer-backdrop').classList.add('open');
+            document.getElementById('d-close').focus();
+            loadDetail(kind, id);
+        }
+
+        function closeDrawer() {
+            const drawer = document.getElementById('drawer');
+            if (!drawer.classList.contains('open')) return;
+            drawer.classList.remove('open');
+            drawer.setAttribute('aria-hidden', 'true');
+            document.getElementById('drawer-backdrop').classList.remove('open');
+            detailAbort?.abort();
+            lastFocus?.focus?.();
+        }
+
+        async function loadDetail(kind, id) {
+            detailAbort?.abort();
+            detailAbort = new AbortController();
+            const key = kind + ':' + id;
+            const url = kind === 'customer' ? `/api/customer-affinity/customer/${encodeURIComponent(id)}` : `/api/customer-affinity/product/${encodeURIComponent(id)}`;
+            try {
+                let data = cache.get(key);
+                if (!data) {
+                    const res = await fetch(url, { signal: detailAbort.signal });
+                    if (!res.ok) throw new Error('These details could not be loaded.');
+                    data = await res.json();
+                    cache.set(key, data);
+                }
+                if (kind === 'customer') renderCustomer(data); else renderProduct(data);
+                refreshIcons();
+            } catch (err) {
+                if (err.name === 'AbortError') return;
+                setText('d-name', 'Not loaded');
+                ReportUI.error('d-body', ReportUI.message(err, 'These details could not be loaded.'), () => loadDetail(kind, id));
+            }
+        }
+
+        const stat = (label, value, sub) => `<div class="stat"><p class="eyebrow">${label}</p><p class="num text-[16px] font-extrabold mt-1">${value}</p>${sub ? `<p class="text-[11.5px] text-[var(--ink-soft)] mt-0.5 num">${sub}</p>` : ''}</div>`;
+
+        function renderCustomer(d) {
+            const c = d.customer || {};
+            setText('d-meta', `Customer · ${c.id || ''}`);
+            setText('d-name', c.name || 'Customer');
+            const contact = [String(c.mobile || '').trim(), String(c.address || '').trim()].filter(Boolean).join(' · ');
+            setText('d-contact', contact || 'No contact details on record');
+            const products = d.products || [];
+            const cats = d.category_affinity || [];
+            const orders = products.reduce((s, p) => s + (Number(p.purchase_frequency) || 0), 0);
+            document.getElementById('d-body').innerHTML = `
+                <div class="grid grid-cols-3 gap-3">
+                    ${stat('Total spent', formatBDT(c.total_spent), 'all time')}
+                    ${stat('Units', fmtInt(c.total_units), `${fmtInt(c.products_count)} products`)}
+                    ${stat('Last bought', esc(dateLabel(products.reduce((m, p) => (p.last_bought_date || '') > m ? p.last_bought_date : m, ''))), `${fmtInt(orders)} product orders`)}
+                </div>
+                <section>
+                    <p class="text-[13px] font-bold mb-1">Where the money went</p>
+                    ${cats.length ? cats.map(cat => `<div class="cat-row"><span class="font-semibold truncate">${esc(cat.category)}</span><span class="num text-[var(--ink-soft)]">${esc(cat.pct)}% · ${formatBDT(cat.amount)}</span><span class="cat-bar"><span style="width:${Math.max(2, Number(cat.pct) || 0)}%"></span></span></div>`).join('') : emptyHTML('No category breakdown.')}
+                </section>
+                <section>
+                    <div class="flex items-baseline justify-between"><p class="text-[13px] font-bold">What they buy</p><p class="text-[11.5px] text-[var(--muted)] num">${products.length > DRAWER_ITEMS ? `top ${DRAWER_ITEMS} of ${fmtInt(products.length)}` : `${fmtInt(products.length)} products`}</p></div>
+                    ${products.length ? products.slice(0, DRAWER_ITEMS).map(p => `<div class="list-row" data-open="product" data-id="${esc(p.product_id)}" role="button" tabindex="0">
+                        <div class="min-w-0"><p class="text-[13px] font-bold truncate" title="${esc(p.product_name)}">${esc(String(p.product_name || '').trim())}</p>
+                        <p class="text-[11.5px] text-[var(--ink-soft)] num">${fmtInt(p.qty_bought)} units · ${fmtInt(p.purchase_frequency)} orders · last ${esc(dateLabel(p.last_bought_date))}</p></div>
+                        <div class="text-right"><p class="num text-[13px] font-extrabold">${formatBDT(p.total_spent)}</p><p class="text-[11px] text-[var(--muted)] num">${esc(p.basket_share_pct)}% of spend</p></div></div>`).join('') : emptyHTML('No purchases found.')}
+                </section>`;
+        }
+
+        function renderProduct(d) {
+            setText('d-meta', `Product · ${d.product_id || ''} · ${d.category_name || ''}`);
+            setText('d-name', String(d.product_name || 'Product').trim());
+            setText('d-contact', '');
+            const buyers = d.customers || [];
+            const total = Number(d.total_revenue) || 0;
+            document.getElementById('d-body').innerHTML = `
+                <div class="grid grid-cols-3 gap-3">
+                    ${stat('Revenue', formatBDT(d.total_revenue), 'all time')}
+                    ${stat('Units sold', fmtInt(d.total_units_sold), '')}
+                    ${stat('Buyers listed', fmtInt(d.unique_buyers), 'top buyers')}
+                </div>
+                <section>
+                    <div class="flex items-baseline justify-between"><p class="text-[13px] font-bold">Top buyers</p><p class="text-[11.5px] text-[var(--muted)]">Select one to see their basket</p></div>
+                    ${buyers.length ? buyers.slice(0, DRAWER_ITEMS * 2).map(b => {
+                        const spent = Number(b.total_spent) || 0;
+                        const units = b.qty_bought;
+                        const orderCount = b.orders_count;
+                        return `<div class="list-row" data-open="customer" data-id="${esc(b.customer_id)}" role="button" tabindex="0">
+                            <div class="min-w-0"><p class="text-[13px] font-bold truncate">${esc(b.customer_name || b.customer_id)}</p>
+                            <p class="text-[11.5px] text-[var(--ink-soft)] num">${units != null ? `${fmtInt(units)} units` : esc(b.customer_id)}${orderCount != null ? ` · ${fmtInt(orderCount)} orders` : ''} · last ${esc(dateLabel(b.last_purchase_date))}</p></div>
+                            <div class="text-right"><p class="num text-[13px] font-extrabold">${formatBDT(spent)}</p>${total ? `<p class="text-[11px] text-[var(--muted)] num">${(spent / total * 100).toFixed(1)}% of sales</p>` : ''}</div></div>`;
+                    }).join('') : emptyHTML('No buyers recorded.')}
+                </section>`;
+        }
+
+        // ---------- Events ----------
+        let filterTimer = null;
+        function scheduleReport() { clearTimeout(filterTimer); filterTimer = setTimeout(loadReport, 250); }
+
+        document.querySelectorAll('[data-range]').forEach(chip => chip.addEventListener('click', () => {
+            const range = chip.dataset.range;
+            const today = new Date();
+            const start = range === 'all' ? '' : isoDate(new Date(today.getFullYear(), today.getMonth() - Number(range) + 1, 1));
+            document.getElementById('f-start').value = start;
+            document.getElementById('f-end').value = range === 'all' ? '' : isoDate(today);
+            pressOne('[data-range]', 'range', range);
+            scheduleReport();
+        }));
+        ['f-start', 'f-end'].forEach(id => document.getElementById(id).addEventListener('change', () => { pressOne('[data-range]', 'range', '__custom'); scheduleReport(); }));
+        ['f-category', 'f-product'].forEach(id => document.getElementById(id).addEventListener('change', scheduleReport));
+
+        document.querySelectorAll('[data-view]').forEach(t => t.addEventListener('click', () => setView(t.dataset.view)));
+        let searchTimer = null;
+        document.getElementById('t-search').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => applyTable(true), 150); });
+        document.getElementById('t-segment').addEventListener('change', () => applyTable(true));
+        document.getElementById('t-head').addEventListener('click', e => {
+            const b = e.target.closest('[data-sort]');
+            if (!b) return;
+            if (state.sortKey === b.dataset.sort) state.sortDesc = !state.sortDesc;
+            else { state.sortKey = b.dataset.sort; state.sortDesc = true; }
+            applyTable(false);
         });
-        document.getElementById('cust-search').addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' && filteredCustomers.length > 0) inspectClient(filteredCustomers[0].customer_id);
+        document.getElementById('t-prev').addEventListener('click', () => { state.page -= 1; renderBody(); });
+        document.getElementById('t-next').addEventListener('click', () => { state.page += 1; renderBody(); });
+
+        function activate(e) {
+            const el = e.target.closest('[data-open]');
+            if (!el) return;
+            if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            openDrawer(el.dataset.open, el.dataset.id);
+        }
+        ['click', 'keydown'].forEach(type => {
+            document.getElementById('t-body').addEventListener(type, activate);
+            document.getElementById('d-body').addEventListener(type, activate);
+        });
+        document.getElementById('d-close').addEventListener('click', closeDrawer);
+        document.getElementById('drawer-backdrop').addEventListener('click', closeDrawer);
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+        document.getElementById('refresh-btn').addEventListener('click', loadReport);
+        document.getElementById('export-btn').addEventListener('click', () => {
+            if (state.appliedQuery === null) { setText('report-status', 'Wait for the report to load before exporting.'); return; }
+            window.location.href = '/api/customer-affinity/report.xlsx' + (state.appliedQuery ? '?' + state.appliedQuery : '');
         });
 
+        setView('customers');
+        refreshIcons();
         loadSidebarMenus();
-        loadAllAffinityData();
+        loadFilterOptions();
+        loadReport();
     </script>
-    <script src="/static/ai_assistant.js"></script>
+    <script src="/static/ai_assistant.js?v=8"></script>
 </body>
 </html>

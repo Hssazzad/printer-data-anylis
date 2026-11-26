@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Equivalent Models — which product can be sold instead when an item is out of stock.">
+    <title>Equivalent Models — Printer Analytics</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Bengali:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --ink: #0f172a; --ink-soft: #475569; --muted: #94a3b8; --paper: #f6f5f1; --surface: #ffffff; --line: #e7e5df; --soft: #faf9f6;
+            --accent: #2f5bea; --accent-soft: #eef2ff; --good: #0f8a5f; --good-soft: #e8f6ef; --warn: #b45309; --warn-soft: #fdf3e3; --bad: #c2413a; --bad-soft: #fdecea;
+            --ease: cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        body { font-family: 'Plus Jakarta Sans', 'Noto Sans Bengali', system-ui, sans-serif; background: var(--paper); color: var(--ink); }
+        .num { font-variant-numeric: tabular-nums; }
+        .eyebrow { font-size: 10.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+        .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; }
+        .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 12.5px; font-weight: 700; border-radius: 12px; padding: 8px 13px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); transition: background .2s, transform .15s var(--ease); white-space: nowrap; }
+        .btn:hover { background: #f1f0eb; }
+        .btn:active { transform: scale(.97); }
+        .btn:disabled { opacity: .5; cursor: not-allowed; }
+        .btn-primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+        .btn-primary:hover { background: #1e293b; }
+        .btn-good { background: var(--good); color: #fff; border-color: var(--good); }
+        .btn-good:hover { background: #0b7350; }
+        .btn-danger { color: var(--bad); }
+        .btn-danger:hover { background: var(--bad-soft); }
+        .btn-sm { padding: 6px 10px; font-size: 11.5px; border-radius: 10px; }
+        .field { width: 100%; font-size: 13px; font-weight: 500; border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px; background: var(--surface); color: var(--ink); }
+        .field:focus, .btn:focus-visible, .tab:focus-visible, .pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+        .pill { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
+        .pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+        .pill-good { background: var(--good-soft); color: var(--good); }
+        .pill-warn { background: var(--warn-soft); color: var(--warn); }
+        .pill-bad { background: var(--bad-soft); color: var(--bad); }
+        .pill-none { background: #f1f0eb; color: var(--ink-soft); }
+        .step { display: flex; gap: 12px; align-items: flex-start; }
+        .step-num { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: 13px; font-weight: 800; background: var(--ink); color: #fff; }
+        .pick { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; width: 100%; text-align: left; padding: 11px 14px; border-radius: 14px; border: 1px solid transparent; transition: background .15s, border-color .15s; }
+        .pick:hover { background: var(--soft); }
+        .pick[aria-pressed="true"] { background: var(--accent-soft); border-color: #c9d4fb; }
+        .tabs { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 14px; background: #f1f0eb; }
+        .tab { font-size: 12.5px; font-weight: 700; padding: 7px 12px; border-radius: 10px; color: var(--ink-soft); display: inline-flex; align-items: center; gap: 6px; }
+        .tab[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(15,23,42,.12); }
+        .tab .count { font-size: 10.5px; padding: 1px 7px; border-radius: 999px; background: rgba(15,23,42,.07); }
+        .alt-card { border: 1px solid var(--line); border-radius: 16px; padding: 16px; transition: box-shadow .2s var(--ease); }
+        .alt-card:hover { box-shadow: 0 10px 30px -20px rgba(15,23,42,.4); }
+        .alt-card.is-verified { border-left: 4px solid var(--good); }
+        .alt-card.is-review { border-left: 4px solid #e0a33c; }
+        .alt-card.is-inactive { border-left: 4px solid #cbd5e1; opacity: .75; }
+        .kv { font-size: 11px; color: var(--muted); font-weight: 600; }
+        .kv b { display: block; font-size: 13.5px; color: var(--ink); font-weight: 800; margin-top: 1px; }
+        .skeleton { position: relative; overflow: hidden; background: #ebe9e3; border-radius: 8px; color: transparent !important; }
+        .skeleton::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.7), transparent); animation: shimmer 1.4s infinite; }
+        @keyframes shimmer { 100% { transform: translateX(100%); } }
+
+        .modal-back { position: fixed; inset: 0; z-index: 62; background: rgba(15,23,42,.45); display: grid; place-items: center; padding: 16px; }
+        .modal-back[hidden] { display: none; }
+        .modal { width: min(620px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; background: var(--surface); border-radius: 22px; box-shadow: 0 40px 80px -30px rgba(15,23,42,.5); }
+        .modal-wide { width: min(820px, 100%); }
+        .cmp th, .cmp td { padding: 9px 12px; border-bottom: 1px solid #f1f0eb; font-size: 12.5px; text-align: left; vertical-align: top; }
+        .cmp th { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); background: var(--soft); }
+        .cmp tr.diff td { background: #fffaf0; }
+
+        .sidebar-scroll::-webkit-scrollbar { width: 4px; }
+        .sidebar-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 4px; }
+        .sidebar-nav-item { transition: all 0.15s ease; }
+        .sidebar-nav-item:hover { background: rgba(255,255,255,0.08); }
+        @media (max-width: 1023px) {
+            .sidebar-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 40; display: none; }
+            .sidebar-overlay.active { display: block; }
+        }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+    </style>
+    <script src="/static/report_state.js?v=1"></script>
+</head>
+<body class="min-h-screen antialiased">
+
+    <!-- ===== SIDEBAR ===== -->
+    <aside id="sidebar" class="fixed top-0 left-0 z-50 h-screen w-64 bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white flex flex-col transition-all duration-300 ease-in-out -translate-x-full lg:translate-x-0 shadow-2xl" aria-label="Main navigation">
+        <div class="h-16 flex items-center justify-between px-5 border-b border-white/10 shrink-0">
+            <div class="flex items-center gap-3 overflow-hidden">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-500 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/25 shrink-0"><i data-lucide="printer" class="w-5 h-5"></i></div>
+                <div class="overflow-hidden">
+                    <h1 class="font-bold text-sm leading-tight truncate">Printer Analytics</h1>
+                    <p class="text-[10px] text-slate-400 truncate">Fleet Ops &amp; Intelligence</p>
+                </div>
+            </div>
+            <button onclick="toggleSidebar()" class="lg:hidden text-slate-400 hover:text-white p-1 rounded-lg" aria-label="Close menu"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <nav id="sidebar-nav-container" class="flex-1 overflow-y-auto sidebar-scroll py-4 px-3 space-y-1">
+            <div class="px-3 py-4 text-xs text-slate-500 flex items-center gap-2"><i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Loading menus…</span></div>
+        </nav>
+        <div class="p-3 border-t border-white/10 shrink-0">
+            <a href="/logout" class="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-xl bg-white/5 hover:bg-rose-600/80 text-slate-300 hover:text-white transition text-xs font-semibold border border-white/10"><i data-lucide="log-out" class="w-3.5 h-3.5"></i><span>Sign Out</span></a>
+        </div>
+    </aside>
+    <div id="sidebar-overlay" class="sidebar-overlay" onclick="toggleSidebar()"></div>
+
+    <!-- ===== MAIN ===== -->
+    <div id="main-content" class="transition-all duration-300 ease-in-out lg:ml-64 min-h-screen flex flex-col">
+        <header class="sticky top-0 z-30 backdrop-blur bg-[rgba(246,245,241,.85)] border-b border-[var(--line)]">
+            <div class="px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <button onclick="toggleSidebar()" class="btn !p-2" aria-label="Toggle menu"><i data-lucide="menu" class="w-5 h-5"></i></button>
+                    <nav class="hidden sm:flex items-center gap-2 text-xs text-[var(--ink-soft)]" aria-label="Breadcrumb">
+                        <a href="/" class="hover:text-[var(--ink)]">Dashboard</a><i data-lucide="chevron-right" class="w-3 h-3 text-[var(--muted)]"></i>
+                        <span class="font-bold text-[var(--ink)]">Equivalent Models</span>
+                    </nav>
+                </div>
+                <span id="role-badge" class="pill pill-none hidden"></span>
+            </div>
+        </header>
+
+        <main class="flex-1 px-4 sm:px-6 lg:px-8 py-6 space-y-5 max-w-[1400px] w-full mx-auto">
+            <div id="error-banner" role="alert" class="hidden items-center justify-between gap-3 rounded-2xl px-4 py-3 text-[13px] font-semibold" style="background:var(--bad-soft);color:var(--bad);border:1px solid #f5c9c5"></div>
+
+            <!-- Title + how it works -->
+            <section class="space-y-4" aria-labelledby="page-title">
+                <div>
+                    <h2 id="page-title" class="text-[26px] font-extrabold tracking-tight">Equivalent Models</h2>
+                    <p class="text-[13.5px] text-[var(--ink-soft)] mt-1 max-w-2xl">When a product is out of stock, this page shows which other product can be sold instead. Only replacements an Admin has recorded appear here.</p>
+                </div>
+                <div class="panel p-4 sm:p-5 grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="step"><span class="step-num">1</span><div><p class="text-[13.5px] font-bold">Find a product</p><p class="text-[12px] text-[var(--ink-soft)]">Search by name, product ID or brand on the left.</p></div></div>
+                    <div class="step"><span class="step-num">2</span><div><p class="text-[13.5px] font-bold">See its replacements</p><p class="text-[12px] text-[var(--ink-soft)]">Approved ones can be offered to customers. Compare price and stock side by side.</p></div></div>
+                    <div class="step"><span class="step-num" style="background:var(--good)">3</span><div><p class="text-[13.5px] font-bold">Add or approve <span class="text-[11px] font-semibold text-[var(--muted)]">(Admin)</span></p><p class="text-[12px] text-[var(--ink-soft)]">Record a replacement with the reason. It stays “Waiting for review” until approved.</p></div></div>
+                </div>
+                <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] text-[var(--ink-soft)] px-1">
+                    <span class="flex items-center gap-2"><span class="pill pill-good">Approved</span> safe to offer</span>
+                    <span class="flex items-center gap-2"><span class="pill pill-warn">Waiting for review</span> not checked yet — do not offer</span>
+                    <span class="flex items-center gap-2"><span class="pill pill-none">Removed</span> no longer valid</span>
+                </div>
+            </section>
+
+            <section class="grid grid-cols-1 lg:grid-cols-[380px_1fr] gap-5 items-start">
+                <!-- Step 1: search -->
+                <article class="panel overflow-hidden lg:sticky lg:top-20" aria-labelledby="search-title">
+                    <div class="p-4 pb-3 border-b border-[var(--line)] space-y-3">
+                        <p class="eyebrow">Step 1</p>
+                        <h3 id="search-title" class="text-[15px] font-extrabold -mt-2">Find a product</h3>
+                        <label class="relative block"><span class="sr-only">Search products</span>
+                            <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]"></i>
+                            <input id="search-input" type="search" maxlength="100" autocomplete="off" placeholder="e.g. 12A toner, PD00000003, Epson" class="field !pl-9">
+                        </label>
+                        <select id="category-filter" class="field" aria-label="Category"><option value="">All categories</option></select>
+                    </div>
+                    <div id="search-results" class="p-2 max-h-[60vh] overflow-y-auto" aria-live="polite"></div>
+                    <p class="px-4 pb-3 text-[11px] text-[var(--muted)]">Model is Unknown in the product catalog (there is no model column), so search uses the name, ID, description, category and brand.</p>
+                </article>
+
+                <!-- Step 2: replacements -->
+                <article class="panel" aria-labelledby="alts-title">
+                    <div id="no-product" class="p-10 text-center">
+                        <div class="w-14 h-14 rounded-2xl mx-auto grid place-items-center" style="background:var(--accent-soft);color:var(--accent)"><i data-lucide="arrow-left-right" class="w-6 h-6"></i></div>
+                        <h3 class="mt-4 text-[16px] font-extrabold">Choose a product to see its replacements</h3>
+                        <p class="mt-1 text-[13px] text-[var(--ink-soft)]">Pick any product from the list on the left.</p>
+                    </div>
+
+                    <div id="product-view" hidden>
+                        <div class="p-5 border-b border-[var(--line)]">
+                            <p class="eyebrow">Step 2 · Replacements for</p>
+                            <div class="mt-1 flex flex-wrap items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <h3 id="alts-title" class="text-[18px] font-extrabold leading-snug"></h3>
+                                    <p id="product-meta" class="text-[12px] text-[var(--muted)] mt-0.5"></p>
+                                </div>
+                                <button id="add-btn" type="button" class="btn btn-good hidden"><i data-lucide="plus" class="w-4 h-4"></i>Add replacement</button>
+                            </div>
+                            <div class="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                <div class="kv">Price<b id="p-price" class="num">—</b></div>
+                                <div class="kv">In stock<b id="p-stock" class="num">—</b></div>
+                                <div class="kv">Approved replacements<b id="p-approved" class="num">—</b></div>
+                                <div class="kv">Waiting for review<b id="p-review" class="num">—</b></div>
+                            </div>
+                            <div id="stock-hint" class="mt-4 hidden rounded-xl px-4 py-3 text-[12.5px] font-semibold"></div>
+                        </div>
+                        <div class="px-5 pt-4 flex flex-wrap items-center justify-between gap-3">
+                            <div class="tabs" role="tablist" aria-label="Show">
+                                <button type="button" class="tab" role="tab" data-status="active" aria-selected="true">Current <span class="count num" id="c-active">0</span></button>
+                                <button type="button" class="tab" role="tab" data-status="verified" aria-selected="false">Approved <span class="count num" id="c-verified">0</span></button>
+                                <button type="button" class="tab" role="tab" data-status="needs_review" aria-selected="false">Waiting <span class="count num" id="c-review">0</span></button>
+                                <button type="button" class="tab" role="tab" data-status="inactive" aria-selected="false">Removed <span class="count num" id="c-inactive">0</span></button>
+                            </div>
+                            <select id="sort-select" class="field !w-auto" aria-label="Sort replacements">
+                                <option value="status:asc">Approved first</option>
+                                <option value="price:asc">Cheapest first</option>
+                                <option value="stock:desc">Most stock first</option>
+                                <option value="last_updated:desc">Recently changed</option>
+                            </select>
+                        </div>
+                        <div id="alt-list" class="p-5 space-y-3" aria-live="polite"></div>
+                        <p class="px-5 pb-5 text-[11.5px] text-[var(--muted)]">A replacement goes one way: “A can be replaced by B” does not mean B can be replaced by A. This page does not prove printer and ink compatibility — use Ink Dependency for that.</p>
+                    </div>
+                </article>
+            </section>
+        </main>
+        <footer class="text-center py-5 text-[11.5px] text-[var(--muted)]">Printer Analytics · Equivalent Models</footer>
+    </div>
+
+    <!-- Add replacement -->
+    <div id="add-modal" class="modal-back" hidden>
+        <form id="add-form" class="modal p-6 space-y-4" role="dialog" aria-modal="true" aria-labelledby="add-title">
+            <div class="flex items-start justify-between gap-3">
+                <div><p class="eyebrow">Step 3 · Admin</p><h3 id="add-title" class="text-[17px] font-extrabold mt-1">Add a replacement</h3>
+                <p class="text-[12.5px] text-[var(--ink-soft)] mt-1">When <b id="add-source-name"></b> is not available, which product can be sold instead?</p></div>
+                <button type="button" class="btn !p-2" data-close aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div>
+                <label class="text-[12.5px] font-bold" for="add-search">1. Replacement product</label>
+                <input id="add-search" type="search" maxlength="100" autocomplete="off" placeholder="Search the replacement product" class="field mt-1.5">
+                <div id="add-results" class="mt-2 max-h-52 overflow-y-auto rounded-xl border border-[var(--line)] hidden"></div>
+                <div id="add-picked" class="mt-2 hidden rounded-xl px-3 py-2.5 text-[13px]" style="background:var(--good-soft)"></div>
+            </div>
+            <div>
+                <label class="text-[12.5px] font-bold" for="add-reason">2. Why is it a good replacement? <span class="text-[var(--bad)]">*</span></label>
+                <textarea id="add-reason" rows="3" maxlength="2000" required class="field mt-1.5" placeholder="e.g. Same cartridge size and page yield; works in the same printers."></textarea>
+            </div>
+            <div>
+                <label class="text-[12.5px] font-bold" for="add-source">3. Where did you check this?</label>
+                <input id="add-source" type="text" maxlength="200" class="field mt-1.5" placeholder="e.g. Manufacturer catalog, tested in shop" value="Admin entry">
+            </div>
+            <p class="text-[12px] rounded-xl px-3 py-2.5" style="background:var(--warn-soft);color:var(--warn)">It will show as “Waiting for review” until an Admin approves it.</p>
+            <p id="add-error" class="hidden text-[12.5px] font-semibold" style="color:var(--bad)" role="alert"></p>
+            <div class="flex justify-end gap-2"><button type="button" class="btn" data-close>Cancel</button><button id="add-submit" type="submit" class="btn btn-primary" disabled>Save replacement</button></div>
+        </form>
+    </div>
+
+    <!-- Edit -->
+    <div id="edit-modal" class="modal-back" hidden>
+        <form id="edit-form" class="modal p-6 space-y-4" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+            <div class="flex items-start justify-between gap-3">
+                <h3 id="edit-title" class="text-[17px] font-extrabold">Edit reason and source</h3>
+                <button type="button" class="btn !p-2" data-close aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <p id="edit-pair" class="text-[12.5px] text-[var(--ink-soft)]"></p>
+            <div><label class="text-[12.5px] font-bold" for="edit-reason">Reason</label><textarea id="edit-reason" rows="3" maxlength="2000" class="field mt-1.5"></textarea></div>
+            <div><label class="text-[12.5px] font-bold" for="edit-source">Source</label><input id="edit-source" type="text" maxlength="200" class="field mt-1.5"></div>
+            <p id="edit-error" class="hidden text-[12.5px] font-semibold" style="color:var(--bad)" role="alert"></p>
+            <div class="flex justify-end gap-2"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn btn-primary">Save changes</button></div>
+        </form>
+    </div>
+
+    <!-- Confirm approve / remove -->
+    <div id="confirm-modal" class="modal-back" hidden>
+        <div class="modal p-6 space-y-4" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+            <h3 id="confirm-title" class="text-[17px] font-extrabold"></h3>
+            <p id="confirm-text" class="text-[13px] text-[var(--ink-soft)]"></p>
+            <p id="confirm-error" class="hidden text-[12.5px] font-semibold" style="color:var(--bad)" role="alert"></p>
+            <div class="flex justify-end gap-2"><button type="button" class="btn" data-close>Cancel</button><button id="confirm-ok" type="button" class="btn btn-primary"></button></div>
+        </div>
+    </div>
+
+    <!-- Compare -->
+    <div id="compare-modal" class="modal-back" hidden>
+        <div class="modal modal-wide p-6 space-y-4" role="dialog" aria-modal="true" aria-labelledby="compare-title">
+            <div class="flex items-start justify-between gap-3">
+                <div><p class="eyebrow">Side by side</p><h3 id="compare-title" class="text-[17px] font-extrabold mt-1">Compare products</h3></div>
+                <button type="button" class="btn !p-2" data-close aria-label="Close"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div id="compare-body"></div>
+        </div>
+    </div>
+
+    <div id="toast" class="fixed bottom-24 left-1/2 -translate-x-1/2 z-[70] hidden rounded-xl px-4 py-2.5 text-[13px] font-semibold text-white shadow-lg" style="background:var(--ink)" role="status"></div>
+
+    <script>
+        // ---------- Sidebar ----------
+        let isSidebarCollapsed = localStorage.getItem('sidebar_collapsed') === 'true';
+        let isMobileSidebarOpen = false;
+        function applySidebarState() {
+            const sidebar = document.getElementById('sidebar');
+            const main = document.getElementById('main-content');
+            const overlay = document.getElementById('sidebar-overlay');
+            if (window.innerWidth >= 1024) {
+                overlay.classList.remove('active');
+                sidebar.classList.toggle('lg:-translate-x-full', isSidebarCollapsed);
+                sidebar.classList.toggle('lg:translate-x-0', !isSidebarCollapsed);
+                main.classList.toggle('lg:ml-0', isSidebarCollapsed);
+                main.classList.toggle('lg:ml-64', !isSidebarCollapsed);
+            } else {
+                main.classList.remove('lg:ml-0'); main.classList.add('lg:ml-64');
+                sidebar.classList.toggle('translate-x-0', isMobileSidebarOpen);
+                sidebar.classList.toggle('-translate-x-full', !isMobileSidebarOpen);
+                overlay.classList.toggle('active', isMobileSidebarOpen);
+            }
+        }
+        function toggleSidebar() {
+            if (window.innerWidth >= 1024) { isSidebarCollapsed = !isSidebarCollapsed; localStorage.setItem('sidebar_collapsed', isSidebarCollapsed); }
+            else { isMobileSidebarOpen = !isMobileSidebarOpen; }
+            applySidebarState();
+        }
+        window.addEventListener('resize', applySidebarState);
+        applySidebarState();
+
+        async function loadSidebarMenus() {
+            const container = document.getElementById('sidebar-nav-container');
+            try {
+                const menus = await (await fetch('/api/menus')).json();
+                if (!menus || !menus.length) { container.innerHTML = '<p class="p-4 text-xs text-slate-500 text-center">No menus found</p>'; return; }
+                const path = window.location.pathname;
+                const sections = {};
+                menus.forEach(m => { (sections[m.section || 'General'] ||= []).push(m); });
+                let html = '';
+                for (const [title, items] of Object.entries(sections)) {
+                    html += `<p class="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-3 mt-4 mb-2 first:mt-1">${esc(title)}</p>`;
+                    items.forEach((m, idx) => {
+                        const subs = m.submenus || [];
+                        if (subs.length) {
+                            const open = subs.some(s => s.url === path);
+                            const id = `menu-${Number(m.id) || idx}`;
+                            html += `<div><button type="button" data-menu-toggle="${id}" aria-expanded="${open}" class="sidebar-nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-lg ${open ? 'text-white bg-white/10' : 'text-slate-300 hover:text-white'}">
+                                <span class="flex items-center gap-3 overflow-hidden"><span class="w-8 h-8 rounded-lg ${open ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400'} flex items-center justify-center shrink-0"><i data-lucide="${esc(m.icon || 'folder')}" class="w-4 h-4"></i></span><span class="truncate text-xs ${open ? 'font-bold' : 'font-medium'}">${esc(m.title)}</span></span>
+                                <i id="${id}-arrow" data-lucide="chevron-right" class="w-4 h-4 text-slate-400 transition-transform ${open ? 'rotate-90' : ''}"></i></button>
+                                <div id="${id}-submenu" class="space-y-1 pl-4 pr-1 mt-1 border-l-2 border-slate-800 ml-4 ${open ? '' : 'hidden'}">${subs.map(s => {
+                                    const active = s.url === path;
+                                    return `<a href="${esc(s.url)}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition ${active ? 'bg-blue-600 text-white font-bold' : 'text-slate-400 hover:text-white hover:bg-white/5'}"><i data-lucide="${esc(s.icon || 'circle')}" class="w-2.5 h-2.5 shrink-0"></i><span class="truncate">${esc(s.title)}</span></a>`;
+                                }).join('')}</div></div>`;
+                        } else {
+                            const active = path === m.url;
+                            html += `<a href="${esc(m.url)}" class="sidebar-nav-item flex items-center gap-3 px-3 py-2.5 rounded-lg ${active ? 'text-white font-bold bg-white/10' : 'text-slate-400 hover:text-white'}"><span class="w-8 h-8 rounded-lg ${active ? 'bg-blue-600 text-white' : 'bg-slate-800 text-slate-400'} flex items-center justify-center shrink-0"><i data-lucide="${esc(m.icon || 'circle')}" class="w-4 h-4"></i></span><span class="truncate text-xs">${esc(m.title)}</span></a>`;
+                        }
+                    });
+                }
+                container.innerHTML = html;
+                refreshIcons();
+            } catch (err) {
+                container.innerHTML = '<p class="px-3 py-4 text-xs text-slate-400">Menus could not be loaded.</p>';
+            }
+        }
+        document.getElementById('sidebar-nav-container').addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-menu-toggle]');
+            if (!btn) return;
+            const id = btn.dataset.menuToggle;
+            const open = document.getElementById(`${id}-submenu`).classList.toggle('hidden') === false;
+            btn.setAttribute('aria-expanded', String(open));
+            document.getElementById(`${id}-arrow`)?.classList.toggle('rotate-90', open);
+        });
+
+        // ---------- Helpers ----------
+        const STATUS = {
+            verified: { label: 'Approved', pill: 'pill-good', card: 'is-verified' },
+            needs_review: { label: 'Waiting for review', pill: 'pill-warn', card: 'is-review' },
+            inactive: { label: 'Removed', pill: 'pill-none', card: 'is-inactive' }
+        };
+        const state = { isAdmin: false, product: null, status: 'active', sort: 'status:asc', rels: [], searchSeq: 0, altSeq: 0, picked: null };
+        let lastFocus = null;
+
+        function esc(s) { return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+        function refreshIcons() { if (window.lucide) lucide.createIcons(); }
+        function money(v) { return v == null ? 'Unknown' : '৳' + Math.round(Number(v)).toLocaleString('en-US'); }
+        function stockPill(p) {
+            if (!p || !p.stock_known) return '<span class="pill pill-none">Stock unknown</span>';
+            const qty = Number(p.stock) || 0;
+            if (qty <= 0) return '<span class="pill pill-bad">Out of stock</span>';
+            return `<span class="pill pill-good num">${esc(Math.round(qty).toLocaleString('en-US'))} in stock</span>`;
+        }
+        function priceDiff(source, alt) {
+            if (!source?.price_known || !alt?.price_known) return '<span class="text-[var(--muted)]">Price difference unknown</span>';
+            const d = Math.round(Number(alt.price) - Number(source.price));
+            if (d === 0) return '<span class="font-bold">Same price</span>';
+            return d > 0
+                ? `<span class="font-bold" style="color:var(--warn)">${money(d)} more</span>`
+                : `<span class="font-bold" style="color:var(--good)">${money(-d)} cheaper</span>`;
+        }
+        async function api(url, options = {}) {
+            const res = await fetch(url, { headers: { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}) }, ...options });
+            if (res.status === 401) { window.location.href = '/login'; throw new Error('Please sign in again.'); }
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(typeof body.message === 'string' ? body.message : 'The request failed.');
+            return body;
+        }
+        function toast(text) {
+            const t = document.getElementById('toast');
+            t.textContent = text;
+            t.classList.remove('hidden');
+            clearTimeout(toast.timer);
+            toast.timer = setTimeout(() => t.classList.add('hidden'), 3200);
+        }
+        function showError(msg) {
+            const b = document.getElementById('error-banner');
+            b.textContent = msg;
+            b.classList.remove('hidden'); b.classList.add('flex');
+        }
+
+        // ---------- Modals ----------
+        function openModal(id) {
+            lastFocus = document.activeElement;
+            const m = document.getElementById(id);
+            m.hidden = false;
+            setTimeout(() => m.querySelector('input, textarea, button.btn-primary, button')?.focus(), 30);
+        }
+        function closeModals() {
+            document.querySelectorAll('.modal-back').forEach(m => { m.hidden = true; });
+            lastFocus?.focus?.();
+        }
+        document.querySelectorAll('.modal-back').forEach(back => back.addEventListener('click', e => {
+            if (e.target === back || e.target.closest('[data-close]')) closeModals();
+        }));
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModals(); });
+
+        // ---------- Step 1: search ----------
+        function productRow(p, selectedId, attr) {
+            return `<button type="button" class="pick" ${attr}="${esc(p.product_id)}" aria-pressed="${p.product_id === selectedId}">
+                <span class="min-w-0"><span class="block text-[13px] font-bold truncate" title="${esc(p.product_name)}">${esc(p.product_name)}</span>
+                <span class="block text-[11px] text-[var(--muted)] truncate">${esc(p.product_id)} · ${esc(p.category_name)}${p.brand_name && p.brand_name !== 'Unknown' ? ' · ' + esc(p.brand_name) : ''}</span></span>
+                <span class="text-right"><span class="block text-[12.5px] font-bold num">${esc(p.price_known ? money(p.price) : 'Price unknown')}</span>${stockPill(p)}</span>
+            </button>`;
+        }
+        let searchCache = [];
+        async function runSearch() {
+            const seq = ++state.searchSeq;
+            const q = document.getElementById('search-input').value.trim();
+            const cat = document.getElementById('category-filter').value;
+            const box = document.getElementById('search-results');
+            if (!q && !cat) {
+                box.innerHTML = '<p class="px-3 py-6 text-center text-[12.5px] text-[var(--muted)]">Type at least one character to search the product catalog.</p>';
+                return;
+            }
+            box.innerHTML = Array.from({ length: 5 }, () => '<div class="px-3 py-3"><div class="skeleton h-4 w-3/4 mb-2"></div><div class="skeleton h-3 w-1/3"></div></div>').join('');
+            try {
+                const params = new URLSearchParams({ q, page_size: '30' });
+                if (cat) params.set('category_id', cat);
+                const data = await api('/api/equivalent-models/products?' + params);
+                if (seq !== state.searchSeq) return;
+                searchCache = data.products || [];
+                box.innerHTML = searchCache.length
+                    ? searchCache.map(p => productRow(p, state.product?.product_id, 'data-pick')).join('')
+                      + (data.total_records > searchCache.length ? `<p class="px-3 py-2 text-[11px] text-[var(--muted)] num">Showing ${searchCache.length} of ${Number(data.total_records).toLocaleString('en-US')}. Type more to narrow down.</p>` : '')
+                    : '<p class="px-3 py-6 text-center text-[12.5px] text-[var(--muted)]">No products match. Try a shorter word or the product ID.</p>';
+            } catch (err) {
+                if (seq !== state.searchSeq) return;
+                ReportUI.error(box, ReportUI.message(err, 'Products could not be searched.'), runSearch);
+            }
+        }
+        let searchTimer = null;
+        document.getElementById('search-input').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 250); });
+        document.getElementById('category-filter').addEventListener('change', runSearch);
+        document.getElementById('search-results').addEventListener('click', e => {
+            const pick = e.target.closest('[data-pick]');
+            if (!pick) return;
+            const product = searchCache.find(p => p.product_id === pick.dataset.pick);
+            if (product) selectProduct(product);
+        });
+
+        // ---------- Step 2: replacements ----------
+        function selectProduct(product) {
+            state.product = product;
+            state.status = 'active';
+            document.querySelectorAll('[data-pick]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pick === product.product_id)));
+            document.querySelectorAll('[data-status]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.status === 'active')));
+            document.getElementById('no-product').hidden = true;
+            document.getElementById('product-view').hidden = false;
+            document.getElementById('alts-title').textContent = product.product_name;
+            document.getElementById('product-meta').textContent = `${product.product_id} · ${product.category_name} · ${product.brand_name}`;
+            document.getElementById('p-price').textContent = product.price_known ? money(product.price) : 'Unknown';
+            document.getElementById('p-stock').textContent = product.stock_known ? Math.round(Number(product.stock) || 0).toLocaleString('en-US') : 'Unknown';
+            const url = new URL(window.location.href);
+            url.searchParams.set('product', product.product_id);
+            history.replaceState(null, '', url);
+            loadAlternatives();
+            if (window.innerWidth < 1024) document.getElementById('product-view').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        async function loadAlternatives() {
+            const seq = ++state.altSeq;
+            const list = document.getElementById('alt-list');
+            list.innerHTML = Array.from({ length: 2 }, () => '<div class="alt-card"><div class="skeleton h-4 w-1/2 mb-3"></div><div class="skeleton h-3 w-3/4 mb-2"></div><div class="skeleton h-3 w-1/3"></div></div>').join('');
+            const [sortBy, sortOrder] = state.sort.split(':');
+            try {
+                const params = new URLSearchParams({ source_product_id: state.product.product_id, verification_status: state.status, sort_by: sortBy, sort_order: sortOrder, page_size: '100' });
+                const data = await api('/api/equivalent-models/alternatives?' + params);
+                if (seq !== state.altSeq) return;
+                if (data.source_product) state.product = { ...state.product, ...data.source_product };
+                state.rels = data.alternatives || [];
+                const s = data.summary || {};
+                document.getElementById('c-active').textContent = s.active_total ?? 0;
+                document.getElementById('c-verified').textContent = s.verified ?? 0;
+                document.getElementById('c-review').textContent = s.needs_review ?? 0;
+                document.getElementById('c-inactive').textContent = s.inactive ?? 0;
+                document.getElementById('p-approved').textContent = s.verified ?? 0;
+                document.getElementById('p-review').textContent = s.needs_review ?? 0;
+                renderStockHint(s);
+                renderAlternatives();
+            } catch (err) {
+                if (seq !== state.altSeq) return;
+                ReportUI.error(list, ReportUI.message(err, 'Replacements could not be loaded.'), loadAlternatives);
+            }
+        }
+
+        function renderStockHint(summary) {
+            const hint = document.getElementById('stock-hint');
+            const p = state.product;
+            const out = p.stock_known && (Number(p.stock) || 0) <= 0;
+            if (!out) { hint.classList.add('hidden'); return; }
+            hint.classList.remove('hidden');
+            if ((summary.verified ?? 0) > 0) {
+                hint.style.cssText = 'background:var(--good-soft);color:var(--good)';
+                hint.textContent = `This product is out of stock. Offer one of the ${summary.verified} approved replacement${summary.verified === 1 ? '' : 's'} below.`;
+            } else {
+                hint.style.cssText = 'background:var(--bad-soft);color:var(--bad)';
+                hint.textContent = state.isAdmin
+                    ? 'This product is out of stock and has no approved replacement yet. Add one so staff know what to offer.'
+                    : 'This product is out of stock and has no approved replacement yet. Ask an Admin to add one.';
+            }
+        }
+
+        function renderAlternatives() {
+            const list = document.getElementById('alt-list');
+            if (!state.rels.length) {
+                const names = { active: 'current', verified: 'approved', needs_review: 'waiting', inactive: 'removed' };
+                list.innerHTML = `<div class="text-center py-10 px-4">
+                    <div class="w-12 h-12 rounded-2xl mx-auto grid place-items-center" style="background:#f1f0eb;color:var(--ink-soft)"><i data-lucide="package-search" class="w-5 h-5"></i></div>
+                    <p class="mt-3 text-[14px] font-bold">No ${names[state.status] || ''} replacements recorded for this product yet</p>
+                    <p class="mt-1 text-[12.5px] text-[var(--ink-soft)]">${state.isAdmin ? 'Use “Add replacement” to record which product can be sold instead.' : 'Only an Admin can add replacements.'}</p>
+                    ${state.isAdmin && state.status !== 'inactive' ? '<button type="button" class="btn btn-good mt-4" data-open-add><i data-lucide="plus" class="w-4 h-4"></i>Add replacement</button>' : ''}
+                </div>`;
+                refreshIcons();
+                return;
+            }
+            list.innerHTML = state.rels.map(altCard).join('');
+            refreshIcons();
+        }
+
+        function altCard(rel) {
+            const st = STATUS[rel.status] || STATUS.needs_review;
+            const alt = rel.alternative_product;
+            const id = esc(rel.id);
+            if (!alt) {
+                return `<div class="alt-card ${st.card}"><p class="text-[13px] font-bold" style="color:var(--bad)">Replacement product ${esc(rel.alternative_product_id)} was not found in the catalog.</p></div>`;
+            }
+            const who = rel.status === 'verified'
+                ? `Approved by ${esc(rel.verified_by || 'Admin')}${rel.verified_at_display ? ' on ' + esc(rel.verified_at_display) : ''}`
+                : `Added by ${esc(rel.created_by || 'Admin')} · updated ${esc(rel.last_updated_display || '')}`;
+            const admin = state.isAdmin ? [
+                rel.status === 'needs_review' ? `<button type="button" class="btn btn-sm btn-good" data-act="approve" data-id="${id}"><i data-lucide="check" class="w-3.5 h-3.5"></i>Approve</button>` : '',
+                rel.status !== 'inactive' ? `<button type="button" class="btn btn-sm" data-act="edit" data-id="${id}"><i data-lucide="pencil" class="w-3.5 h-3.5"></i>Edit</button>` : '',
+                rel.status !== 'inactive' ? `<button type="button" class="btn btn-sm btn-danger" data-act="remove" data-id="${id}"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i>Remove</button>` : ''
+            ].join('') : '';
+            return `<div class="alt-card ${st.card}">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <span class="pill ${st.pill}">${esc(st.label)}</span>
+                        <p class="mt-2 text-[14.5px] font-extrabold leading-snug">${esc(alt.product_name)}</p>
+                        <p class="text-[11.5px] text-[var(--muted)]">${esc(alt.product_id)} · ${esc(alt.category_name)}${alt.brand_name && alt.brand_name !== 'Unknown' ? ' · ' + esc(alt.brand_name) : ''}</p>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-[15px] font-extrabold num">${esc(alt.price_known ? money(alt.price) : 'Price unknown')}</p>
+                        <p class="text-[12px] num">${priceDiff(state.product, alt)}</p>
+                        <div class="mt-1">${stockPill(alt)}</div>
+                    </div>
+                </div>
+                <p class="mt-3 text-[12.5px] leading-relaxed"><span class="font-bold">Why:</span> ${esc(rel.reason || 'No reason recorded')}</p>
+                <p class="mt-1 text-[11.5px] text-[var(--muted)]">Source: ${esc(rel.source || 'Unknown')} · ${who}</p>
+                <div class="mt-3 flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-sm" data-act="compare" data-id="${id}"><i data-lucide="columns-2" class="w-3.5 h-3.5"></i>Compare</button>${admin}
+                </div>
+            </div>`;
+        }
+
+        document.querySelectorAll('[data-status]').forEach(tab => tab.addEventListener('click', () => {
+            state.status = tab.dataset.status;
+            document.querySelectorAll('[data-status]').forEach(t => t.setAttribute('aria-selected', String(t === tab)));
+            loadAlternatives();
+        }));
+        document.getElementById('sort-select').addEventListener('change', e => { state.sort = e.target.value; loadAlternatives(); });
+
+        document.getElementById('alt-list').addEventListener('click', e => {
+            if (e.target.closest('[data-open-add]')) { openAdd(); return; }
+            const btn = e.target.closest('[data-act]');
+            if (!btn) return;
+            const rel = state.rels.find(r => String(r.id) === btn.dataset.id);
+            if (!rel) return;
+            ({ compare: openCompare, approve: confirmApprove, edit: openEdit, remove: confirmRemove })[btn.dataset.act]?.(rel);
+        });
+
+        // ---------- Compare ----------
+        async function openCompare(rel) {
+            const body = document.getElementById('compare-body');
+            body.innerHTML = '<div class="skeleton h-48 w-full"></div>';
+            openModal('compare-modal');
+            try {
+                const d = await api(`/api/equivalent-models/relationships/${encodeURIComponent(rel.id)}`);
+                const rows = d.comparison || [];
+                body.innerHTML = `<div class="overflow-x-auto rounded-xl border border-[var(--line)]"><table class="cmp w-full">
+                    <thead><tr><th></th><th>${esc(d.source_product?.product_name || 'Product')}</th><th>${esc(d.alternative_product?.product_name || 'Replacement')}</th></tr></thead>
+                    <tbody>${rows.map(r => `<tr class="${r.same === false ? 'diff' : ''}"><td class="font-bold whitespace-nowrap">${esc(r.label)}</td><td>${esc(r.source)}</td><td>${esc(r.alternative)}${r.same === false ? ' <span class="pill pill-warn ml-1">different</span>' : ''}</td></tr>`).join('')}</tbody>
+                </table></div><p class="mt-3 text-[11.5px] text-[var(--muted)]">Rows marked “different” need a second look before offering the replacement. Unknown means the catalog has no value.</p>`;
+            } catch (err) {
+                ReportUI.error(body, ReportUI.message(err, 'The comparison could not be loaded.'), () => openCompare(rel));
+            }
+        }
+
+        // ---------- Approve / remove ----------
+        let confirmAction = null;
+        function confirmApprove(rel) {
+            document.getElementById('confirm-title').textContent = 'Approve this replacement?';
+            document.getElementById('confirm-text').textContent = `Staff will see “${rel.alternative_product?.product_name || rel.alternative_product_id}” as an approved replacement for “${state.product.product_name}” and may offer it to customers.`;
+            const ok = document.getElementById('confirm-ok');
+            ok.textContent = 'Approve'; ok.className = 'btn btn-good';
+            confirmAction = () => api(`/api/equivalent-models/relationships/${encodeURIComponent(rel.id)}/verify`, { method: 'POST', body: JSON.stringify({}) }).then(() => 'Replacement approved.');
+            showConfirm();
+        }
+        function confirmRemove(rel) {
+            document.getElementById('confirm-title').textContent = 'Remove this replacement?';
+            document.getElementById('confirm-text').textContent = `“${rel.alternative_product?.product_name || rel.alternative_product_id}” will no longer be suggested for “${state.product.product_name}”. The record and its history are kept under “Removed”.`;
+            const ok = document.getElementById('confirm-ok');
+            ok.textContent = 'Remove'; ok.className = 'btn btn-primary';
+            ok.style.background = 'var(--bad)'; ok.style.borderColor = 'var(--bad)';
+            confirmAction = () => api(`/api/equivalent-models/relationships/${encodeURIComponent(rel.id)}/deactivate`, { method: 'POST' }).then(() => 'Replacement removed.');
+            showConfirm();
+        }
+        function showConfirm() {
+            document.getElementById('confirm-error').classList.add('hidden');
+            openModal('confirm-modal');
+        }
+        document.getElementById('confirm-ok').addEventListener('click', async () => {
+            const ok = document.getElementById('confirm-ok');
+            ok.disabled = true;
+            try {
+                const msg = await confirmAction();
+                ok.removeAttribute('style');
+                closeModals();
+                toast(msg);
+                loadAlternatives();
+            } catch (err) {
+                const e = document.getElementById('confirm-error');
+                e.textContent = ReportUI.message(err, 'That did not work. Please try again.');
+                e.classList.remove('hidden');
+            } finally {
+                ok.disabled = false;
+            }
+        });
+
+        // ---------- Edit ----------
+        let editing = null;
+        function openEdit(rel) {
+            editing = rel;
+            document.getElementById('edit-pair').textContent = `${state.product.product_name} → ${rel.alternative_product?.product_name || rel.alternative_product_id}`;
+            document.getElementById('edit-reason').value = rel.reason || '';
+            document.getElementById('edit-source').value = rel.source || '';
+            document.getElementById('edit-error').classList.add('hidden');
+            openModal('edit-modal');
+        }
+        document.getElementById('edit-form').addEventListener('submit', async e => {
+            e.preventDefault();
+            try {
+                await api(`/api/equivalent-models/relationships/${encodeURIComponent(editing.id)}`, {
+                    method: 'PUT',
+                    body: JSON.stringify({ reason: document.getElementById('edit-reason').value.trim(), source: document.getElementById('edit-source').value.trim() })
+                });
+                closeModals(); toast('Changes saved.'); loadAlternatives();
+            } catch (err) {
+                const box = document.getElementById('edit-error');
+                box.textContent = ReportUI.message(err, 'Changes could not be saved.');
+                box.classList.remove('hidden');
+            }
+        });
+
+        // ---------- Add ----------
+        let addResults = [];
+        function openAdd() {
+            state.picked = null;
+            document.getElementById('add-source-name').textContent = state.product.product_name;
+            document.getElementById('add-search').value = '';
+            document.getElementById('add-reason').value = '';
+            document.getElementById('add-source').value = 'Admin entry';
+            document.getElementById('add-results').classList.add('hidden');
+            document.getElementById('add-picked').classList.add('hidden');
+            document.getElementById('add-error').classList.add('hidden');
+            updateAddButton();
+            openModal('add-modal');
+        }
+        function updateAddButton() {
+            document.getElementById('add-submit').disabled = !(state.picked && document.getElementById('add-reason').value.trim());
+        }
+        let addTimer = null, addSeq = 0;
+        document.getElementById('add-search').addEventListener('input', () => {
+            clearTimeout(addTimer);
+            addTimer = setTimeout(async () => {
+                const seq = ++addSeq;
+                const q = document.getElementById('add-search').value.trim();
+                const box = document.getElementById('add-results');
+                if (!q) { box.classList.add('hidden'); return; }
+                box.classList.remove('hidden');
+                box.innerHTML = '<p class="px-3 py-3 text-[12px] text-[var(--muted)]">Searching…</p>';
+                try {
+                    const data = await api('/api/equivalent-models/products?' + new URLSearchParams({ q, page_size: '15' }));
+                    if (seq !== addSeq) return;
+                    addResults = (data.products || []).filter(p => p.product_id !== state.product.product_id);
+                    box.innerHTML = addResults.length ? addResults.map(p => productRow(p, state.picked?.product_id, 'data-add-pick')).join('')
+                        : '<p class="px-3 py-3 text-[12px] text-[var(--muted)]">No other product matches.</p>';
+                } catch (err) {
+                    if (seq !== addSeq) return;
+                    box.innerHTML = '';
+                    ReportUI.error(box, ReportUI.message(err, 'Products could not be searched.'));
+                }
+            }, 250);
+        });
+        document.getElementById('add-results').addEventListener('click', e => {
+            const pick = e.target.closest('[data-add-pick]');
+            if (!pick) return;
+            state.picked = addResults.find(p => p.product_id === pick.dataset.addPick) || null;
+            if (!state.picked) return;
+            const box = document.getElementById('add-picked');
+            box.innerHTML = `<span class="font-bold">Selected:</span> ${esc(state.picked.product_name)} <span class="text-[var(--muted)]">(${esc(state.picked.product_id)})</span> · ${priceDiff(state.product, state.picked)}`;
+            box.classList.remove('hidden');
+            document.getElementById('add-results').classList.add('hidden');
+            updateAddButton();
+            document.getElementById('add-reason').focus();
+        });
+        document.getElementById('add-reason').addEventListener('input', updateAddButton);
+        document.getElementById('add-form').addEventListener('submit', async e => {
+            e.preventDefault();
+            const btn = document.getElementById('add-submit');
+            btn.disabled = true;
+            try {
+                await api('/api/equivalent-models/relationships', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        source_product_id: state.product.product_id,
+                        alternative_product_id: state.picked.product_id,
+                        reason: document.getElementById('add-reason').value.trim(),
+                        source: document.getElementById('add-source').value.trim() || 'Admin entry'
+                    })
+                });
+                closeModals();
+                toast('Saved. It is waiting for review.');
+                state.status = 'active';
+                document.querySelectorAll('[data-status]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.status === 'active')));
+                loadAlternatives();
+            } catch (err) {
+                const box = document.getElementById('add-error');
+                box.textContent = ReportUI.message(err, 'The replacement could not be saved.');
+                box.classList.remove('hidden');
+                updateAddButton();
+            }
+        });
+        document.getElementById('add-btn').addEventListener('click', openAdd);
+
+        // ---------- Start ----------
+        async function bootstrap() {
+            try {
+                const data = await api('/api/equivalent-models/bootstrap');
+                state.isAdmin = !!data.user?.is_admin;
+                const badge = document.getElementById('role-badge');
+                badge.textContent = state.isAdmin ? 'Admin — can add and approve' : 'View only';
+                badge.className = 'pill ' + (state.isAdmin ? 'pill-good' : 'pill-none');
+                document.getElementById('add-btn').classList.toggle('hidden', !state.isAdmin);
+                document.getElementById('category-filter').innerHTML = '<option value="">All categories</option>'
+                    + (data.categories || []).map(c => `<option value="${esc(c.category_id ?? c.id ?? '')}">${esc(c.category_name ?? c.name ?? '')}</option>`).join('');
+            } catch (err) {
+                showError(ReportUI.message(err, 'This page could not be loaded.'));
+            }
+            const fromUrl = new URLSearchParams(window.location.search).get('product');
+            if (fromUrl && /^[A-Za-z0-9_-]{1,20}$/.test(fromUrl)) {
+                document.getElementById('search-input').value = fromUrl;
+                await runSearch();
+                const match = searchCache.find(p => p.product_id === fromUrl);
+                if (match) selectProduct(match);
+            } else {
+                runSearch();
+            }
+        }
+
+        refreshIcons();
+        loadSidebarMenus();
+        bootstrap();
+    </script>
+    <script src="/static/ai_assistant.js?v=8"></script>
+</body>
+</html>
